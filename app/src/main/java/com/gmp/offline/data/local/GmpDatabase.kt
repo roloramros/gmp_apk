@@ -13,6 +13,7 @@ import com.gmp.offline.data.local.dao.JobPhotoDao
 import com.gmp.offline.data.local.dao.JobWorkerDao
 import com.gmp.offline.data.local.dao.MaterialDao
 import com.gmp.offline.data.local.dao.PendingOperationDao
+import com.gmp.offline.data.local.dao.QuoteDao
 import com.gmp.offline.data.local.dao.StaffDao
 import com.gmp.offline.data.local.entities.CatalogKitEntity
 import com.gmp.offline.data.local.entities.CatalogKitPhotoEntity
@@ -25,6 +26,8 @@ import com.gmp.offline.data.local.entities.JobPhotoEntity
 import com.gmp.offline.data.local.entities.JobWorkerEntity
 import com.gmp.offline.data.local.entities.MaterialEntity
 import com.gmp.offline.data.local.entities.PendingOperationEntity
+import com.gmp.offline.data.local.entities.QuoteEntity
+import com.gmp.offline.data.local.entities.QuoteItemEntity
 import com.gmp.offline.data.local.entities.StaffEntity
 
 // Versión 1: primer esquema de la Fase 4, espejo 1:1 de las 6 entidades
@@ -45,6 +48,8 @@ import com.gmp.offline.data.local.entities.StaffEntity
 // decidió no dividir la tienda por categorías.
 // Versión 7: `attemptCount` en PendingOperationEntity (reintentos del
 // outbox ante errores transitorios). Ver MIGRATION_6_7 en Migrations.kt.
+// Versión 8: cotizaciones previas (QuoteEntity / QuoteItemEntity). Ver
+// MIGRATION_7_8.
 //
 // Desde la versión 6 ya hay APK instaladas con datos reales: NO se usa
 // `fallbackToDestructiveMigration()`. Todo cambio de esquema sube `version`
@@ -63,8 +68,10 @@ import com.gmp.offline.data.local.entities.StaffEntity
         CatalogProductEntity::class,
         CatalogProductPhotoEntity::class,
         GalleryPhotoEntity::class,
+        QuoteEntity::class,
+        QuoteItemEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class GmpDatabase : RoomDatabase() {
@@ -80,4 +87,5 @@ abstract class GmpDatabase : RoomDatabase() {
     abstract fun catalogProductDao(): CatalogProductDao
     abstract fun catalogProductPhotoDao(): CatalogProductPhotoDao
     abstract fun galleryPhotoDao(): GalleryPhotoDao
+    abstract fun quoteDao(): QuoteDao
 }

@@ -24,6 +24,8 @@ import com.gmp.offline.ui.login.LoginScreen
 import com.gmp.offline.ui.mppt.MpptCalculatorScreen
 import com.gmp.offline.ui.notes.NoteEditorScreen
 import com.gmp.offline.ui.notes.NotesListScreen
+import com.gmp.offline.ui.quotes.QuoteEditorScreen
+import com.gmp.offline.ui.quotes.QuotesListScreen
 import com.gmp.offline.ui.worker.WorkerHomeScreen
 import com.gmp.offline.ui.worker.WorkerJobDetailScreen
 
@@ -35,9 +37,12 @@ object GmpRoutes {
     const val CATALOG = "catalog"
     const val STORE = "store"
     const val GALLERY = "gallery"
+    const val QUOTES = "quotes"
+    const val QUOTE_EDITOR = "quote_editor?quoteUuid={quoteUuid}"
     fun jobForm(jobUuid: String? = null) = if (jobUuid != null) "job_form?jobUuid=$jobUuid" else "job_form"
     fun jobDetail(jobUuid: String) = "job_detail/$jobUuid"
     fun noteEditor(noteUuid: String? = null) = if (noteUuid != null) "note_editor?noteUuid=$noteUuid" else "note_editor"
+    fun quoteEditor(quoteUuid: String? = null) = if (quoteUuid != null) "quote_editor?quoteUuid=$quoteUuid" else "quote_editor"
 }
 
 @Composable
@@ -49,6 +54,7 @@ fun GmpNavGraph(authRepository: AuthRepository, navController: NavHostController
     val openCatalog = { navController.navigate(GmpRoutes.CATALOG) }
     val openStore = { navController.navigate(GmpRoutes.STORE) }
     val openGallery = { navController.navigate(GmpRoutes.GALLERY) }
+    val openQuotes = { navController.navigate(GmpRoutes.QUOTES) }
     val logout = { navController.navigate(GmpRoutes.LOGIN) { popUpTo(GmpRoutes.HOME) { inclusive = true } } }
 
     // Si el servidor rechaza el token (401), volver al login sin borrar los
@@ -86,6 +92,7 @@ fun GmpNavGraph(authRepository: AuthRepository, navController: NavHostController
                     onOpenCatalog = openCatalog,
                     onOpenStore = openStore,
                     onOpenGallery = openGallery,
+                    onOpenQuotes = openQuotes,
                 )
                 "admin" -> AdminHomeScreen(
                     onLoggedOut = logout,
@@ -97,6 +104,7 @@ fun GmpNavGraph(authRepository: AuthRepository, navController: NavHostController
                     onOpenCatalog = openCatalog,
                     onOpenStore = openStore,
                     onOpenGallery = openGallery,
+                    onOpenQuotes = openQuotes,
                 )
                 "trabajador" -> WorkerHomeScreen(
                     onLoggedOut = logout,
@@ -162,6 +170,25 @@ fun GmpNavGraph(authRepository: AuthRepository, navController: NavHostController
                 onBack = { navController.popBackStack() },
                 onSaved = { navController.popBackStack() },
             )
+        }
+
+        composable(GmpRoutes.QUOTES) {
+            QuotesListScreen(
+                onBack = { navController.popBackStack() },
+                onCreate = { navController.navigate(GmpRoutes.quoteEditor()) },
+                onOpen = { navController.navigate(GmpRoutes.quoteEditor(it)) },
+            )
+        }
+
+        composable(
+            route = GmpRoutes.QUOTE_EDITOR,
+            arguments = listOf(navArgument("quoteUuid") {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            }),
+        ) {
+            QuoteEditorScreen(onBack = { navController.popBackStack() })
         }
 
         composable(GmpRoutes.CATALOG) {

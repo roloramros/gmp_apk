@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RequestQuote
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.CircularProgressIndicator
@@ -59,6 +60,8 @@ fun GmpNavigationDrawer(
     onOpenCatalog: (() -> Unit)? = null,
     onOpenStore: (() -> Unit)? = null,
     onOpenGallery: (() -> Unit)? = null,
+    // Solo admin y comercial (cotizaciones previas, sin trabajo asociado).
+    onOpenQuotes: (() -> Unit)? = null,
     content: @Composable (onOpenDrawer: () -> Unit) -> Unit,
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -130,6 +133,13 @@ fun GmpNavigationDrawer(
                         onClick = { closeDrawer(); onOpenNotes() },
                         icon = { Icon(Icons.Filled.EditNote, null) }, modifier = Modifier.padding(horizontal = 12.dp),
                     )
+                    if (onOpenQuotes != null) {
+                        NavigationDrawerItem(
+                            label = { Text("Cotizaciones") }, selected = false,
+                            onClick = { closeDrawer(); onOpenQuotes() },
+                            icon = { Icon(Icons.Filled.RequestQuote, null) }, modifier = Modifier.padding(horizontal = 12.dp),
+                        )
+                    }
                     if (onOpenCatalog != null) {
                         NavigationDrawerItem(
                             label = { Text("Catálogo de kits") }, selected = false,

@@ -21,6 +21,8 @@ const syncRoutes = require('./routes/sync');
 app.use('/sync', syncRoutes);
 const notesRoutes = require('./routes/notes');
 app.use('/notes', notesRoutes);
+const quotesRoutes = require('./routes/quotes');
+app.use('/quotes', quotesRoutes);
 const deviceTokensRoutes = require('./routes/deviceTokens');
 app.use('/device-tokens', deviceTokensRoutes);
 const catalogKitsRoutes = require('./routes/catalogKits');

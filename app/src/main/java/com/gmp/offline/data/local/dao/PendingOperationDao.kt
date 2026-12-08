@@ -29,6 +29,10 @@ interface PendingOperationDao {
     @Query("UPDATE pending_operations SET status = 'pending', attemptCount = attemptCount + 1, lastAttemptAt = :attemptAt, lastErrorMessage = :errorMessage WHERE commandId = :commandId")
     suspend fun markTransientFailure(commandId: String, attemptAt: Long, errorMessage: String?)
 
+    // Rutas de los comandos que todavía esperan envío (p.ej. "/quotes/{uuid}").
+    @Query("SELECT endpointPath FROM pending_operations WHERE status = 'pending' AND endpointPath LIKE :prefix || '%'")
+    suspend fun getPendingPaths(prefix: String): List<String>
+
     @Query("DELETE FROM pending_operations WHERE commandId = :commandId")
     suspend fun delete(commandId: String)
 

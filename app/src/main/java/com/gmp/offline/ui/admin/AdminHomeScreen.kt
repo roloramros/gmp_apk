@@ -50,6 +50,7 @@ fun AdminHomeScreen(
     onOpenCatalog: () -> Unit,
     onOpenStore: () -> Unit,
     onOpenGallery: () -> Unit,
+    onOpenQuotes: () -> Unit,
     jobsViewModel: ComercialJobsListViewModel = hiltViewModel(),
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -67,6 +68,7 @@ fun AdminHomeScreen(
         onOpenMpptCalculator = onOpenMpptCalculator, onOpenConsumptionCalculator = onOpenConsumptionCalculator,
         onLogout = { jobsViewModel.logout(onLoggedOut) },
         onOpenCatalog = onOpenCatalog, onOpenStore = onOpenStore, onOpenGallery = onOpenGallery,
+        onOpenQuotes = onOpenQuotes,
     ) { openDrawer ->
         Scaffold(
             topBar = { TopAppBar(

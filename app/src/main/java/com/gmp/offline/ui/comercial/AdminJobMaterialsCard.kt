@@ -58,7 +58,7 @@ import java.math.RoundingMode
 private const val ADMIN_CUSTOM_UNIT_SEPARATOR = "|||unit:"
 private val ADMIN_MATERIAL_BLOCKED_STATUSES = setOf("cancelled", "invoiced", "partially_paid", "paid")
 
-private data class AdminCustomMaterialInput(
+internal data class AdminCustomMaterialInput(
     val name: String,
     val unit: String,
     val quantity: String,
@@ -478,7 +478,7 @@ private fun PaymentDialog(
 }
 
 @Composable
-private fun AdminAddMaterialDialog(
+internal fun AdminAddMaterialDialog(
     catalog: List<com.gmp.offline.data.local.entities.MaterialEntity>,
     onDismiss: () -> Unit,
     onAdd: (catalogItems: List<Pair<String, String>>, custom: AdminCustomMaterialInput?) -> Unit,

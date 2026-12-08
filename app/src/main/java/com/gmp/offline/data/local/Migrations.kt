@@ -37,6 +37,50 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
     }
 }
 
+// 7 -> 8: cotizaciones previas (QuoteEntity / QuoteItemEntity). Solo crea
+// tablas nuevas, no toca datos existentes. El SQL tiene que coincidir con el
+// que genera Room para las entidades (tipos, NOT NULL y clave primaria), si
+// no Room rechaza la migración al abrir la base.
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `quotes` (
+              `uuid` TEXT NOT NULL,
+              `title` TEXT NOT NULL,
+              `clientName` TEXT NOT NULL,
+              `clientCi` TEXT,
+              `clientPhone` TEXT,
+              `address` TEXT,
+              `notes` TEXT NOT NULL,
+              `status` TEXT NOT NULL,
+              `createdByUuid` TEXT,
+              `createdByName` TEXT,
+              `createdAt` INTEGER NOT NULL,
+              `updatedAt` INTEGER NOT NULL,
+              PRIMARY KEY(`uuid`)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `quote_items` (
+              `quoteUuid` TEXT NOT NULL,
+              `itemUuid` TEXT NOT NULL,
+              `materialUuid` TEXT,
+              `description` TEXT NOT NULL,
+              `unit` TEXT,
+              `quantity` TEXT NOT NULL,
+              `unitPrice` TEXT NOT NULL,
+              `position` INTEGER NOT NULL,
+              PRIMARY KEY(`quoteUuid`, `itemUuid`)
+            )
+            """.trimIndent(),
+        )
+    }
+}
+
 val ALL_MIGRATIONS = arrayOf<Migration>(
     MIGRATION_6_7,
+    MIGRATION_7_8,
 )
