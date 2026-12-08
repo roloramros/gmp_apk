@@ -24,6 +24,11 @@ interface PendingOperationDao {
     @Query("UPDATE pending_operations SET status = :status, lastAttemptAt = :attemptAt, lastErrorMessage = :errorMessage WHERE commandId = :commandId")
     suspend fun updateStatus(commandId: String, status: String, attemptAt: Long?, errorMessage: String?)
 
+    // Error transitorio: el comando sigue "pending" para reintentarse más
+    // tarde, pero se cuenta el intento.
+    @Query("UPDATE pending_operations SET status = 'pending', attemptCount = attemptCount + 1, lastAttemptAt = :attemptAt, lastErrorMessage = :errorMessage WHERE commandId = :commandId")
+    suspend fun markTransientFailure(commandId: String, attemptAt: Long, errorMessage: String?)
+
     @Query("DELETE FROM pending_operations WHERE commandId = :commandId")
     suspend fun delete(commandId: String)
 

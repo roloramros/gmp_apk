@@ -84,6 +84,17 @@ async function idempotency(req, res, next) {
       [commandId]
     );
 
+    if (existing.rows.length > 0 && existing.rows[0].result_status >= 500) {
+      // Versiones anteriores de este middleware guardaban también las
+      // respuestas 5xx. Un error del servidor no es un resultado definitivo:
+      // se descarta para que este reintento se procese de verdad.
+      await pool.query(
+        `DELETE FROM command_log WHERE command_uuid = $1 AND result_status >= 500`,
+        [commandId]
+      );
+      existing.rows = [];
+    }
+
     if (existing.rows.length > 0) {
       const row = existing.rows[0];
 
@@ -105,9 +116,13 @@ async function idempotency(req, res, next) {
     let alreadyLogged = false;
 
     res.json = (body) => {
-      if (!alreadyLogged) {
+      const statusCode = res.statusCode || 200;
+      // Las respuestas 5xx NO se guardan: son errores transitorios del
+      // servidor, y el cliente tiene que poder reintentar el mismo
+      // X-Command-Id y que se procese de nuevo. Sí se guardan 2xx y 4xx
+      // (resultados definitivos de la regla de negocio).
+      if (!alreadyLogged && statusCode < 500) {
         alreadyLogged = true;
-        const statusCode = res.statusCode || 200;
         const userId = req.user.id || req.user.user_id;
 
         // Guardado en background: no bloqueamos la respuesta al cliente por esto,

@@ -55,6 +55,13 @@ android {
     }
 }
 
+ksp {
+    // Room exporta el esquema de cada versión de la DB a app/schemas/.
+    // Esos JSON se versionan en git: sirven para escribir y probar las
+    // migraciones (ver data/local/Migrations.kt).
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
 

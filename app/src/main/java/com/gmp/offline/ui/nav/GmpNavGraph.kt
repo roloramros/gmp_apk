@@ -1,6 +1,9 @@
 package com.gmp.offline.ui.nav
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -47,6 +50,18 @@ fun GmpNavGraph(authRepository: AuthRepository, navController: NavHostController
     val openStore = { navController.navigate(GmpRoutes.STORE) }
     val openGallery = { navController.navigate(GmpRoutes.GALLERY) }
     val logout = { navController.navigate(GmpRoutes.LOGIN) { popUpTo(GmpRoutes.HOME) { inclusive = true } } }
+
+    // Si el servidor rechaza el token (401), volver al login sin borrar los
+    // datos locales: al entrar de nuevo con el mismo usuario se reenvía lo
+    // que haya quedado pendiente en el outbox.
+    val sessionExpired by authRepository.sessionExpired.collectAsState()
+    LaunchedEffect(sessionExpired) {
+        if (sessionExpired && navController.currentDestination?.route != GmpRoutes.LOGIN) {
+            navController.navigate(GmpRoutes.LOGIN) {
+                popUpTo(navController.graph.id) { inclusive = true }
+            }
+        }
+    }
 
     NavHost(navController = navController, startDestination = startDestination) {
         composable(GmpRoutes.LOGIN) {

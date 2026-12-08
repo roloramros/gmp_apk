@@ -16,6 +16,26 @@ class AuthInterceptor @Inject constructor(
         } else {
             original
         }
-        return chain.proceed(request)
+        val response = chain.proceed(request)
+
+        // Token vencido o inválido: el middleware `authenticate` del backend
+        // responde 401 con error_code "invalid_token". Otros 401 (p.ej.
+        // contraseña actual incorrecta al cambiarla, o credenciales
+        // incorrectas en el login) NO cierran la sesión.
+        if (token != null && response.code == 401 && isInvalidTokenResponse(response)) {
+            sessionManager.onTokenRejected(token)
+        }
+        return response
+    }
+
+    private fun isInvalidTokenResponse(response: Response): Boolean =
+        try {
+            response.peekBody(MAX_PEEK_BYTES).string().contains("\"invalid_token\"")
+        } catch (e: Exception) {
+            false
+        }
+
+    private companion object {
+        const val MAX_PEEK_BYTES = 4096L
     }
 }

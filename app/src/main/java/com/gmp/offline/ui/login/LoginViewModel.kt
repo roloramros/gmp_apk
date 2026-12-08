@@ -85,8 +85,15 @@ class LoginViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = LoginUiState.LoggingIn
             try {
-                authRepository.login(companyIdInt, phone, password, companyName)
-                syncEngine.pull(forceFullResync = true)
+                val keptLocalData = authRepository.login(companyIdInt, phone, password, companyName)
+                if (keptLocalData) {
+                    // Sesión vencida del mismo usuario: puede haber cambios
+                    // en el outbox. El worker los manda primero y después
+                    // hace el pull incremental.
+                    syncScheduler.triggerImmediateSync()
+                } else {
+                    syncEngine.pull(forceFullResync = true)
+                }
                 syncScheduler.schedulePeriodic()
                 _uiState.value = LoginUiState.Success
             } catch (e: Exception) {

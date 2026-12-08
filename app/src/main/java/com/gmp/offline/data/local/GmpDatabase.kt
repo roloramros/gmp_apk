@@ -43,11 +43,12 @@ import com.gmp.offline.data.local.entities.StaffEntity
 // (galería de instalaciones), mismo patrón que la versión 4.
 // Versión 6: se quita el campo `category` de CatalogProductEntity — se
 // decidió no dividir la tienda por categorías.
-// Se usa `fallbackToDestructiveMigration()` (ver DatabaseModule.kt) porque
-// el proyecto todavía está en desarrollo temprano — el próximo `/sync`
-// repuebla Room desde cero sin pérdida de datos real (la fuente de verdad
-// es el backend). Cuando la app esté en producción con usuarios reales,
-// cambiar esto por una Migration explícita.
+// Versión 7: `attemptCount` en PendingOperationEntity (reintentos del
+// outbox ante errores transitorios). Ver MIGRATION_6_7 en Migrations.kt.
+//
+// Desde la versión 6 ya hay APK instaladas con datos reales: NO se usa
+// `fallbackToDestructiveMigration()`. Todo cambio de esquema sube `version`
+// y agrega una Migration explícita en Migrations.kt (ver DatabaseModule.kt).
 @Database(
     entities = [
         JobEntity::class,
@@ -63,8 +64,8 @@ import com.gmp.offline.data.local.entities.StaffEntity
         CatalogProductPhotoEntity::class,
         GalleryPhotoEntity::class,
     ],
-    version = 6,
-    exportSchema = false,
+    version = 7,
+    exportSchema = true,
 )
 abstract class GmpDatabase : RoomDatabase() {
     abstract fun jobDao(): JobDao

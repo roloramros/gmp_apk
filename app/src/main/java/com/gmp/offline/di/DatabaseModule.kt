@@ -2,6 +2,7 @@ package com.gmp.offline.di
 
 import android.content.Context
 import androidx.room.Room
+import com.gmp.offline.data.local.ALL_MIGRATIONS
 import com.gmp.offline.data.local.GmpDatabase
 import com.gmp.offline.data.local.dao.CatalogKitDao
 import com.gmp.offline.data.local.dao.CatalogKitPhotoDao
@@ -30,10 +31,16 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): GmpDatabase =
         Room.databaseBuilder(context, GmpDatabase::class.java, "gmp-offline.db")
-            // Fase 4: todavía no hay Migrations definidas (versión 1, recién
-            // nacida). Si cambia el esquema en fases futuras, agregar una
-            // Migration explícita en vez de esto.
-            .fallbackToDestructiveMigration()
+            // Migraciones explícitas: las APK instaladas (versión 6 o más)
+            // conservan su base local, incluido el outbox sin sincronizar.
+            .addMigrations(*ALL_MIGRATIONS)
+            // Solo builds de desarrollo muy viejas (versiones 1 a 5) se
+            // recrean desde cero, igual que antes; el próximo /sync las
+            // repuebla.
+            .fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5)
+            // Instalar una APK más vieja encima de una más nueva (downgrade)
+            // no tiene migración posible: en ese caso se recrea la base.
+            .fallbackToDestructiveMigrationOnDowngrade()
             .build()
 
     @Provides

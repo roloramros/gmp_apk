@@ -1,5 +1,6 @@
 package com.gmp.offline.data.local.entities
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -25,4 +26,8 @@ data class PendingOperationEntity(
     val createdAt: Long, // epoch millis local, para reproducir en orden (FIFO)
     val lastAttemptAt: Long? = null,
     val lastErrorMessage: String? = null,
+    // Versión 7 de la DB: cuántas veces el servidor respondió con un error
+    // transitorio (5xx, 408, 429) a este comando. Pasado el máximo definido en
+    // OutboxProcessor se marca "failed" para no trabar la cola para siempre.
+    @ColumnInfo(defaultValue = "0") val attemptCount: Int = 0,
 )

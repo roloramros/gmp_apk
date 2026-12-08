@@ -32,10 +32,29 @@ class SyncWorker @AssistedInject constructor(
 
         syncStatusRepository.onSyncStart()
         return try {
-            val outboxCompleted = outboxProcessor.processPending()
-            syncEngine.pull()
-            syncStatusRepository.onSyncSuccess()
-            if (outboxCompleted) Result.success() else Result.retry()
+            when (outboxProcessor.processPending()) {
+                OutboxResult.UNAUTHORIZED -> {
+                    // Token vencido: el AuthInterceptor ya mandó la app al
+                    // login. No tiene sentido hacer pull ni reintentar hasta
+                    // que haya sesión nueva; los comandos siguen en la cola.
+                    syncStatusRepository.onSyncError(
+                        "La sesión expiró. Inicia sesión de nuevo para enviar los cambios pendientes.",
+                    )
+                    Result.success()
+                }
+
+                OutboxResult.RETRY_LATER -> {
+                    syncEngine.pull()
+                    syncStatusRepository.onSyncError("Hay cambios pendientes de enviar. Se reintentará automáticamente.")
+                    Result.retry()
+                }
+
+                OutboxResult.COMPLETED -> {
+                    syncEngine.pull()
+                    syncStatusRepository.onSyncSuccess()
+                    Result.success()
+                }
+            }
         } catch (e: Exception) {
             syncStatusRepository.onSyncError(e.message ?: "No se pudo sincronizar.")
             Result.retry()
