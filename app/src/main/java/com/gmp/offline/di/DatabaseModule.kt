@@ -16,6 +16,7 @@ import com.gmp.offline.data.local.dao.JobWorkerDao
 import com.gmp.offline.data.local.dao.MaterialDao
 import com.gmp.offline.data.local.dao.PendingOperationDao
 import com.gmp.offline.data.local.dao.QuoteDao
+import com.gmp.offline.data.local.dao.QuoteTemplateDao
 import com.gmp.offline.data.local.dao.StaffDao
 import dagger.Module
 import dagger.Provides
@@ -82,4 +83,7 @@ object DatabaseModule {
 
     @Provides
     fun provideQuoteDao(db: GmpDatabase): QuoteDao = db.quoteDao()
+
+    @Provides
+    fun provideQuoteTemplateDao(db: GmpDatabase): QuoteTemplateDao = db.quoteTemplateDao()
 }

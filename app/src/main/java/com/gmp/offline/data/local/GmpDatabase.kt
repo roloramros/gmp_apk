@@ -14,6 +14,7 @@ import com.gmp.offline.data.local.dao.JobWorkerDao
 import com.gmp.offline.data.local.dao.MaterialDao
 import com.gmp.offline.data.local.dao.PendingOperationDao
 import com.gmp.offline.data.local.dao.QuoteDao
+import com.gmp.offline.data.local.dao.QuoteTemplateDao
 import com.gmp.offline.data.local.dao.StaffDao
 import com.gmp.offline.data.local.entities.CatalogKitEntity
 import com.gmp.offline.data.local.entities.CatalogKitPhotoEntity
@@ -28,6 +29,8 @@ import com.gmp.offline.data.local.entities.MaterialEntity
 import com.gmp.offline.data.local.entities.PendingOperationEntity
 import com.gmp.offline.data.local.entities.QuoteEntity
 import com.gmp.offline.data.local.entities.QuoteItemEntity
+import com.gmp.offline.data.local.entities.QuoteTemplateEntity
+import com.gmp.offline.data.local.entities.QuoteTemplateItemEntity
 import com.gmp.offline.data.local.entities.StaffEntity
 
 // Versión 1: primer esquema de la Fase 4, espejo 1:1 de las 6 entidades
@@ -50,6 +53,8 @@ import com.gmp.offline.data.local.entities.StaffEntity
 // outbox ante errores transitorios). Ver MIGRATION_6_7 en Migrations.kt.
 // Versión 8: cotizaciones previas (QuoteEntity / QuoteItemEntity). Ver
 // MIGRATION_7_8.
+// Versión 9: plantillas de cotización (QuoteTemplateEntity /
+// QuoteTemplateItemEntity). Ver MIGRATION_8_9.
 //
 // Desde la versión 6 ya hay APK instaladas con datos reales: NO se usa
 // `fallbackToDestructiveMigration()`. Todo cambio de esquema sube `version`
@@ -70,8 +75,10 @@ import com.gmp.offline.data.local.entities.StaffEntity
         GalleryPhotoEntity::class,
         QuoteEntity::class,
         QuoteItemEntity::class,
+        QuoteTemplateEntity::class,
+        QuoteTemplateItemEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class GmpDatabase : RoomDatabase() {
@@ -88,4 +95,5 @@ abstract class GmpDatabase : RoomDatabase() {
     abstract fun catalogProductPhotoDao(): CatalogProductPhotoDao
     abstract fun galleryPhotoDao(): GalleryPhotoDao
     abstract fun quoteDao(): QuoteDao
+    abstract fun quoteTemplateDao(): QuoteTemplateDao
 }

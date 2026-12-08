@@ -22,6 +22,8 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LibraryAdd
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -79,6 +81,7 @@ fun QuoteEditorScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val catalog by viewModel.catalog.collectAsStateWithLifecycle()
     val clients by viewModel.clients.collectAsStateWithLifecycle()
+    val templates by viewModel.templates.collectAsStateWithLifecycle()
     val message by viewModel.messages.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -88,6 +91,8 @@ fun QuoteEditorScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var clientMenuExpanded by remember { mutableStateOf(false) }
+    var showLoadTemplate by remember { mutableStateOf(false) }
+    var showSaveAsTemplate by remember { mutableStateOf(false) }
 
     LaunchedEffect(message) {
         message?.let {
@@ -111,6 +116,9 @@ fun QuoteEditorScreen(
                 title = { Text(if (state.isNew) "Nueva cotización" else "Cotización") },
                 navigationIcon = { IconButton(onClick = { goBack() }) { Icon(Icons.Filled.ArrowBack, "Volver") } },
                 actions = {
+                    if (viewModel.canManageTemplates && draft.items.isNotEmpty()) {
+                        IconButton(onClick = { showSaveAsTemplate = true }) { Icon(Icons.Filled.LibraryAdd, "Guardar como plantilla") }
+                    }
                     if (canEdit) {
                         IconButton(onClick = { viewModel.save() }) { Icon(Icons.Filled.Save, "Guardar cotización") }
                     }
@@ -195,6 +203,10 @@ fun QuoteEditorScreen(
                         Icon(Icons.Filled.Add, contentDescription = null)
                         Text(" Agregar material")
                     }
+                    OutlinedButton(onClick = { showLoadTemplate = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.PlaylistAdd, contentDescription = null)
+                        Text(" Cargar plantilla")
+                    }
                 }
                 if (draft.items.isEmpty()) {
                     Text(
@@ -274,49 +286,46 @@ fun QuoteEditorScreen(
         )
     }
 
+    if (showLoadTemplate) {
+        LoadTemplateDialog(
+            templates = templates,
+            onDismiss = { showLoadTemplate = false },
+            onSelect = {
+                viewModel.loadTemplate(it)
+                showLoadTemplate = false
+            },
+        )
+    }
+
+    if (showSaveAsTemplate) {
+        SaveAsTemplateDialog(
+            onDismiss = { showSaveAsTemplate = false },
+            onSave = {
+                viewModel.saveAsTemplate(it)
+                showSaveAsTemplate = false
+            },
+        )
+    }
+
     editing?.let { item ->
-        var quantity by remember(item.uuid) { mutableStateOf(item.quantity) }
-        var unitPrice by remember(item.uuid) { mutableStateOf(item.unitPrice) }
-        val validQuantity = (quantity.replace(',', '.').toBigDecimalOrNull() ?: BigDecimal.ZERO) > BigDecimal.ZERO
-        val validPrice = unitPrice.replace(',', '.').toBigDecimalOrNull()?.let { it >= BigDecimal.ZERO } == true
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text("Modificar material") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(item.description, fontWeight = FontWeight.Medium)
-                    OutlinedTextField(quantity, { quantity = it }, label = { Text("Cantidad") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(
-                        unitPrice, { unitPrice = it },
-                        label = { Text("Precio unitario") },
-                        prefix = { Text("$") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+        QuoteItemEditDialog(
+            item = item,
+            onDismiss = { editing = null },
+            onSave = { quantity, unitPrice ->
+                viewModel.updateItem(item.uuid, quantity, unitPrice)
+                editing = null
             },
-            confirmButton = {
-                TextButton(enabled = validQuantity && validPrice, onClick = {
-                    viewModel.updateItem(item.uuid, quantity.replace(',', '.'), unitPrice.replace(',', '.'))
-                    editing = null
-                }) { Text("Guardar", color = SolarGreen) }
-            },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancelar") } },
         )
     }
 
     deletingItem?.let { item ->
-        AlertDialog(
-            onDismissRequest = { deletingItem = null },
-            title = { Text("Quitar material") },
-            text = { Text("¿Quitar \"${item.description}\" de la cotización?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.removeItem(item.uuid)
-                    deletingItem = null
-                }) { Text("Sí, quitar", color = SolarError) }
+        QuoteItemRemoveDialog(
+            item = item,
+            onDismiss = { deletingItem = null },
+            onConfirm = {
+                viewModel.removeItem(item.uuid)
+                deletingItem = null
             },
-            dismissButton = { TextButton(onClick = { deletingItem = null }) { Text("Cancelar") } },
         )
     }
 
@@ -357,7 +366,7 @@ fun QuoteEditorScreen(
 }
 
 @Composable
-private fun SectionCard(title: String, content: @Composable () -> Unit) {
+internal fun SectionCard(title: String, content: @Composable () -> Unit) {
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -372,7 +381,7 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun QuoteField(
+internal fun QuoteField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
@@ -391,7 +400,7 @@ private fun QuoteField(
 }
 
 @Composable
-private fun QuoteItemRow(item: QuoteDraftItem, canEdit: Boolean, onEdit: () -> Unit, onDelete: () -> Unit) {
+internal fun QuoteItemRow(item: QuoteDraftItem, canEdit: Boolean, onEdit: () -> Unit, onDelete: () -> Unit) {
     val unitPrice = item.unitPrice.toBigDecimalOrNull() ?: BigDecimal.ZERO
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).let { if (canEdit) it.clickable(onClick = onEdit) else it },
@@ -411,4 +420,46 @@ private fun QuoteItemRow(item: QuoteDraftItem, canEdit: Boolean, onEdit: () -> U
             IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Quitar ${item.description}", tint = SolarError) }
         }
     }
+}
+
+@Composable
+internal fun QuoteItemEditDialog(item: QuoteDraftItem, onDismiss: () -> Unit, onSave: (quantity: String, unitPrice: String) -> Unit) {
+    var quantity by remember(item.uuid) { mutableStateOf(item.quantity) }
+    var unitPrice by remember(item.uuid) { mutableStateOf(item.unitPrice) }
+    val validQuantity = (quantity.replace(',', '.').toBigDecimalOrNull() ?: BigDecimal.ZERO) > BigDecimal.ZERO
+    val validPrice = unitPrice.replace(',', '.').toBigDecimalOrNull()?.let { it >= BigDecimal.ZERO } == true
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Modificar material") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(item.description, fontWeight = FontWeight.Medium)
+                OutlinedTextField(quantity, { quantity = it }, label = { Text("Cantidad") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    unitPrice, { unitPrice = it },
+                    label = { Text("Precio unitario") },
+                    prefix = { Text("$") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = validQuantity && validPrice, onClick = {
+                onSave(quantity.replace(',', '.'), unitPrice.replace(',', '.'))
+            }) { Text("Guardar", color = SolarGreen) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+@Composable
+internal fun QuoteItemRemoveDialog(item: QuoteDraftItem, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Quitar material") },
+        text = { Text("¿Quitar \"${item.description}\" de la lista?") },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Sí, quitar", color = SolarError) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
 }

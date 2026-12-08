@@ -17,6 +17,7 @@ import com.gmp.offline.data.notes.NotesDao
 import com.gmp.offline.data.remote.ApiService
 import com.gmp.offline.data.remote.dto.SyncEntitiesDto
 import com.gmp.offline.data.remote.dto.toEntity
+import com.gmp.offline.data.repository.QuoteTemplatesRepository
 import com.gmp.offline.data.repository.QuotesRepository
 import com.gmp.offline.data.session.SessionManager
 import com.gmp.offline.data.session.SyncCursorStore
@@ -40,6 +41,7 @@ class SyncEngine @Inject constructor(
     private val catalogProductPhotoDao: CatalogProductPhotoDao,
     private val galleryPhotoDao: GalleryPhotoDao,
     private val quotesRepository: QuotesRepository,
+    private val quoteTemplatesRepository: QuoteTemplatesRepository,
 ) {
     suspend fun pull(forceFullResync: Boolean = false) {
         val since = if (forceFullResync) "" else (syncCursorStore.lastCursor ?: "")
@@ -61,6 +63,9 @@ class SyncEngine @Inject constructor(
         // o falla, no se corta el resto de la sincronización.
         runCatching { quotesRepository.restoreFromServer() }
             .onFailure { android.util.Log.w("SyncEngine", "No se pudieron traer las cotizaciones", it) }
+        // Igual para las plantillas (migración 009).
+        runCatching { quoteTemplatesRepository.restoreFromServer() }
+            .onFailure { android.util.Log.w("SyncEngine", "No se pudieron traer las plantillas", it) }
     }
 
     private suspend fun restoreNotes() {

@@ -23,6 +23,8 @@ const notesRoutes = require('./routes/notes');
 app.use('/notes', notesRoutes);
 const quotesRoutes = require('./routes/quotes');
 app.use('/quotes', quotesRoutes);
+const quoteTemplatesRoutes = require('./routes/quoteTemplates');
+app.use('/quote-templates', quoteTemplatesRoutes);
 const deviceTokensRoutes = require('./routes/deviceTokens');
 app.use('/device-tokens', deviceTokensRoutes);
 const catalogKitsRoutes = require('./routes/catalogKits');

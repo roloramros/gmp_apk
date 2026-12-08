@@ -25,6 +25,8 @@ import com.gmp.offline.ui.mppt.MpptCalculatorScreen
 import com.gmp.offline.ui.notes.NoteEditorScreen
 import com.gmp.offline.ui.notes.NotesListScreen
 import com.gmp.offline.ui.quotes.QuoteEditorScreen
+import com.gmp.offline.ui.quotes.QuoteTemplateEditorScreen
+import com.gmp.offline.ui.quotes.QuoteTemplatesListScreen
 import com.gmp.offline.ui.quotes.QuotesListScreen
 import com.gmp.offline.ui.worker.WorkerHomeScreen
 import com.gmp.offline.ui.worker.WorkerJobDetailScreen
@@ -39,10 +41,13 @@ object GmpRoutes {
     const val GALLERY = "gallery"
     const val QUOTES = "quotes"
     const val QUOTE_EDITOR = "quote_editor?quoteUuid={quoteUuid}"
+    const val QUOTE_TEMPLATES = "quote_templates"
+    const val QUOTE_TEMPLATE_EDITOR = "quote_template_editor?templateUuid={templateUuid}"
     fun jobForm(jobUuid: String? = null) = if (jobUuid != null) "job_form?jobUuid=$jobUuid" else "job_form"
     fun jobDetail(jobUuid: String) = "job_detail/$jobUuid"
     fun noteEditor(noteUuid: String? = null) = if (noteUuid != null) "note_editor?noteUuid=$noteUuid" else "note_editor"
     fun quoteEditor(quoteUuid: String? = null) = if (quoteUuid != null) "quote_editor?quoteUuid=$quoteUuid" else "quote_editor"
+    fun quoteTemplateEditor(templateUuid: String? = null) = if (templateUuid != null) "quote_template_editor?templateUuid=$templateUuid" else "quote_template_editor"
 }
 
 @Composable
@@ -177,6 +182,7 @@ fun GmpNavGraph(authRepository: AuthRepository, navController: NavHostController
                 onBack = { navController.popBackStack() },
                 onCreate = { navController.navigate(GmpRoutes.quoteEditor()) },
                 onOpen = { navController.navigate(GmpRoutes.quoteEditor(it)) },
+                onOpenTemplates = { navController.navigate(GmpRoutes.QUOTE_TEMPLATES) },
             )
         }
 
@@ -189,6 +195,25 @@ fun GmpNavGraph(authRepository: AuthRepository, navController: NavHostController
             }),
         ) {
             QuoteEditorScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(GmpRoutes.QUOTE_TEMPLATES) {
+            QuoteTemplatesListScreen(
+                onBack = { navController.popBackStack() },
+                onCreate = { navController.navigate(GmpRoutes.quoteTemplateEditor()) },
+                onOpen = { navController.navigate(GmpRoutes.quoteTemplateEditor(it)) },
+            )
+        }
+
+        composable(
+            route = GmpRoutes.QUOTE_TEMPLATE_EDITOR,
+            arguments = listOf(navArgument("templateUuid") {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            }),
+        ) {
+            QuoteTemplateEditorScreen(onBack = { navController.popBackStack() })
         }
 
         composable(GmpRoutes.CATALOG) {

@@ -80,7 +80,42 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
     }
 }
 
+// 8 -> 9: plantillas de cotización (QuoteTemplateEntity /
+// QuoteTemplateItemEntity). Solo crea tablas nuevas; mismo cuidado que en
+// MIGRATION_7_8 para que el SQL coincida con el que genera Room.
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `quote_templates` (
+              `uuid` TEXT NOT NULL,
+              `name` TEXT NOT NULL,
+              `createdAt` INTEGER NOT NULL,
+              `updatedAt` INTEGER NOT NULL,
+              PRIMARY KEY(`uuid`)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `quote_template_items` (
+              `templateUuid` TEXT NOT NULL,
+              `itemUuid` TEXT NOT NULL,
+              `materialUuid` TEXT,
+              `description` TEXT NOT NULL,
+              `unit` TEXT,
+              `quantity` TEXT NOT NULL,
+              `unitPrice` TEXT NOT NULL,
+              `position` INTEGER NOT NULL,
+              PRIMARY KEY(`templateUuid`, `itemUuid`)
+            )
+            """.trimIndent(),
+        )
+    }
+}
+
 val ALL_MIGRATIONS = arrayOf<Migration>(
     MIGRATION_6_7,
     MIGRATION_7_8,
+    MIGRATION_8_9,
 )

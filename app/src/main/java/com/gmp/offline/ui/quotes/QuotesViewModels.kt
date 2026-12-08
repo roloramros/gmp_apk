@@ -12,6 +12,7 @@ import com.gmp.offline.data.local.entities.StaffEntity
 import com.gmp.offline.data.repository.MaterialsRepository
 import com.gmp.offline.data.repository.QuoteDraft
 import com.gmp.offline.data.repository.QuoteDraftItem
+import com.gmp.offline.data.repository.QuoteTemplatesRepository
 import com.gmp.offline.data.repository.QuoteWithItems
 import com.gmp.offline.data.repository.QuotesRepository
 import com.gmp.offline.data.repository.StaffRepository
@@ -31,6 +32,22 @@ import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.util.UUID
 import javax.inject.Inject
+
+// Convierte la selección del diálogo de materiales (uuid del catálogo +
+// cantidad) en filas de cotización/plantilla con el precio del catálogo.
+internal fun catalogDraftItems(selection: List<Pair<String, String>>, catalog: List<MaterialEntity>): List<QuoteDraftItem> {
+    val byUuid = catalog.associateBy { it.uuid }
+    return selection.mapNotNull { (materialUuid, quantity) ->
+        val material = byUuid[materialUuid] ?: return@mapNotNull null
+        QuoteDraftItem(
+            materialUuid = material.uuid,
+            description = material.name,
+            unit = material.unit,
+            quantity = quantity.replace(',', '.'),
+            unitPrice = material.defaultPrice?.takeIf { it.toBigDecimalOrNull() != null } ?: "0",
+        )
+    }
+}
 
 data class QuoteRow(
     val quote: QuoteEntity,
@@ -80,6 +97,7 @@ data class QuoteEditorState(
 class QuoteEditorViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: QuotesRepository,
+    private val templatesRepository: QuoteTemplatesRepository,
     materialsRepository: MaterialsRepository,
     staffRepository: StaffRepository,
     @ApplicationContext private val appContext: Context,
@@ -101,6 +119,11 @@ class QuoteEditorViewModel @Inject constructor(
 
     val clients: StateFlow<List<StaffEntity>> = staffRepository.observeClients()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val templates: StateFlow<List<QuoteTemplateRow>> = templateRows(templatesRepository)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val canManageTemplates: Boolean = templatesRepository.canManage
 
     init {
         if (argUuid != null) {
@@ -140,18 +163,30 @@ class QuoteEditorViewModel @Inject constructor(
     }
 
     fun addCatalogItems(selection: List<Pair<String, String>>) {
-        val byUuid = catalog.value.associateBy { it.uuid }
-        val newItems = selection.mapNotNull { (materialUuid, quantity) ->
-            val material = byUuid[materialUuid] ?: return@mapNotNull null
-            QuoteDraftItem(
-                materialUuid = material.uuid,
-                description = material.name,
-                unit = material.unit,
-                quantity = quantity,
-                unitPrice = material.defaultPrice?.takeIf { it.toBigDecimalOrNull() != null } ?: "0",
-            )
-        }
+        val newItems = catalogDraftItems(selection, catalog.value)
         if (newItems.isNotEmpty()) edit { it.copy(items = it.items + newItems) }
+    }
+
+    // Agrega los materiales de la plantilla a los que ya tiene la cotización.
+    fun loadTemplate(templateUuid: String) {
+        viewModelScope.launch {
+            val newItems = templatesRepository.itemsForQuote(templateUuid, catalog.value)
+            if (newItems.isEmpty()) {
+                _messages.value = "La plantilla no tiene materiales."
+                return@launch
+            }
+            edit { it.copy(items = it.items + newItems) }
+            _messages.value = "Se agregaron ${newItems.size} materiales de la plantilla."
+        }
+    }
+
+    // Solo admin: crea una plantilla nueva con los materiales actuales.
+    fun saveAsTemplate(name: String) {
+        viewModelScope.launch {
+            val items = _state.value.draft.items.map { it.copy(uuid = UUID.randomUUID().toString()) }
+            val saved = templatesRepository.save(null, name, items)
+            _messages.value = if (saved != null) "Plantilla \"${name.trim()}\" guardada." else "No se pudo guardar la plantilla."
+        }
     }
 
     fun addCustomItem(name: String, unit: String, quantity: String, unitPrice: String) = edit {

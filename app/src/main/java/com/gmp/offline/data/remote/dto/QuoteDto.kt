@@ -39,3 +39,17 @@ data class UpsertQuoteRequest(
     val status: String,
     val items: List<RemoteQuoteItemDto>,
 )
+
+// Espejo de GET/PUT /quote-templates (ver quoteTemplatesController.js).
+data class RemoteQuoteTemplateDto(
+    val uuid: String,
+    val name: String? = null,
+    val items: List<RemoteQuoteItemDto>? = null,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("updated_at") val updatedAt: String? = null,
+)
+
+data class UpsertQuoteTemplateRequest(
+    val name: String,
+    val items: List<RemoteQuoteItemDto>,
+)

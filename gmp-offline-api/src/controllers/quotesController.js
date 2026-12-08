@@ -155,4 +155,4 @@ async function deleteQuote(req, res) {
   }
 }
 
-module.exports = { listQuotes, upsertQuote, deleteQuote };
+module.exports = { listQuotes, upsertQuote, deleteQuote, sanitizeItems, UUID_RE };
