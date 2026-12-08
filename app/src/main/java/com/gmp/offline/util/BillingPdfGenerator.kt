@@ -28,9 +28,11 @@ object BillingPdfGenerator {
     private const val CUSTOM_UNIT_SEPARATOR = "|||unit:"
 
     private const val TABLE_X_1 = MARGIN
-    private const val TABLE_X_2 = 242f
-    private const val TABLE_X_3 = 348f
-    private const val TABLE_X_4 = 472f
+    // Columnas: Material | Cantidad | Unidad | Precio unit. | Subtotal
+    private const val TABLE_X_2 = 232f
+    private const val TABLE_X_3 = 298f
+    private const val TABLE_X_4 = 372f
+    private const val TABLE_X_5 = 472f
     private const val TABLE_RIGHT = PAGE_WIDTH - MARGIN
     private const val TABLE_HEADER_HEIGHT = 24f
     private const val TABLE_ROW_HEIGHT = 23f
@@ -41,7 +43,7 @@ object BillingPdfGenerator {
         "Nota: Esta es una cotización inicial. El precio final de la facturación irá en " +
             "dependencia de los gastos reales en la instalación."
 
-    private data class PdfRow(val name: String, val quantity: BigDecimal, val unitPrice: BigDecimal)
+    private data class PdfRow(val name: String, val unit: String, val quantity: BigDecimal, val unitPrice: BigDecimal)
 
     private data class PdfData(
         val documentTitle: String,
@@ -147,6 +149,7 @@ object BillingPdfGenerator {
             val custom = parseCustom(item.freeTextDescription.orEmpty())
             PdfRow(
                 name = catalogMaterial?.name ?: custom.first.ifBlank { "Material" },
+                unit = catalogMaterial?.unit?.trim().orEmpty().ifBlank { custom.second.trim() },
                 quantity = item.quantity.toBigDecimalOrNull() ?: BigDecimal.ZERO,
                 unitPrice = item.unitPrice?.toBigDecimalOrNull() ?: BigDecimal.ZERO,
             )
@@ -172,6 +175,7 @@ object BillingPdfGenerator {
         val rows = items.sortedBy { it.position }.map {
             PdfRow(
                 name = it.description.ifBlank { "Material" },
+                unit = it.unit?.trim().orEmpty(),
                 quantity = it.quantity.toBigDecimalOrNull() ?: BigDecimal.ZERO,
                 unitPrice = it.unitPrice.toBigDecimalOrNull() ?: BigDecimal.ZERO,
             )
@@ -298,12 +302,13 @@ object BillingPdfGenerator {
             val textY = y + 16f
             canvas.drawText("Material / Descripción", TABLE_X_1 + 6f, textY, tableHeaderPaint)
             canvas.drawText("Cantidad", TABLE_X_2 + 6f, textY, tableHeaderPaint)
-            canvas.drawText("Precio unit.", TABLE_X_3 + 6f, textY, tableHeaderPaint)
-            canvas.drawText("Subtotal", TABLE_X_4 + 6f, textY, tableHeaderPaint)
+            canvas.drawText("Unidad", TABLE_X_3 + 6f, textY, tableHeaderPaint)
+            canvas.drawText("Precio unit.", TABLE_X_4 + 6f, textY, tableHeaderPaint)
+            canvas.drawText("Subtotal", TABLE_X_5 + 6f, textY, tableHeaderPaint)
             y += TABLE_HEADER_HEIGHT
         }
 
-        fun drawTableRow(name: String, quantity: BigDecimal, unitPrice: BigDecimal, subtotal: BigDecimal) {
+        fun drawTableRow(name: String, unit: String, quantity: BigDecimal, unitPrice: BigDecimal, subtotal: BigDecimal) {
             if (y + TABLE_ROW_HEIGHT > PAGE_HEIGHT - 70f) {
                 finishAndStartPage()
                 drawHeader()
@@ -314,12 +319,14 @@ object BillingPdfGenerator {
             canvas.drawLine(TABLE_X_2, y, TABLE_X_2, y + TABLE_ROW_HEIGHT, gridPaint)
             canvas.drawLine(TABLE_X_3, y, TABLE_X_3, y + TABLE_ROW_HEIGHT, gridPaint)
             canvas.drawLine(TABLE_X_4, y, TABLE_X_4, y + TABLE_ROW_HEIGHT, gridPaint)
+            canvas.drawLine(TABLE_X_5, y, TABLE_X_5, y + TABLE_ROW_HEIGHT, gridPaint)
 
             val textY = y + 15f
             canvas.drawText(ellipsize(name, tableTextPaint, TABLE_X_2 - TABLE_X_1 - 12f), TABLE_X_1 + 6f, textY, tableTextPaint)
             canvas.drawText(formatQuantity(quantity), TABLE_X_2 + 6f, textY, tableTextPaint)
-            canvas.drawText("$" + formatMoney(unitPrice), TABLE_X_3 + 6f, textY, tableTextPaint)
-            canvas.drawText("$" + formatMoney(subtotal), TABLE_X_4 + 6f, textY, tableTextPaint)
+            canvas.drawText(ellipsize(unit.ifBlank { "—" }, tableTextPaint, TABLE_X_4 - TABLE_X_3 - 12f), TABLE_X_3 + 6f, textY, tableTextPaint)
+            canvas.drawText("$" + formatMoney(unitPrice), TABLE_X_4 + 6f, textY, tableTextPaint)
+            canvas.drawText("$" + formatMoney(subtotal), TABLE_X_5 + 6f, textY, tableTextPaint)
             y += TABLE_ROW_HEIGHT
         }
 
@@ -331,7 +338,7 @@ object BillingPdfGenerator {
 
         data.rows.forEach { row ->
             val subtotal = row.quantity.multiply(row.unitPrice).setScale(2, RoundingMode.HALF_UP)
-            drawTableRow(row.name, row.quantity, row.unitPrice, subtotal)
+            drawTableRow(row.name, row.unit, row.quantity, row.unitPrice, subtotal)
         }
 
         if (y + 72f > PAGE_HEIGHT - MARGIN) {
