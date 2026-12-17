@@ -82,7 +82,9 @@ internal fun AdminJobMaterialsManager(
     var deleting by remember { mutableStateOf<JobMaterialEntity?>(null) }
 
     val catalogByUuid = remember(catalog) { catalog.associateBy { it.uuid } }
-    val canManage = job?.status?.let { it !in ADMIN_MATERIAL_BLOCKED_STATUSES } == true
+    // Facturado (sin pagos) sigue siendo editable: el total se recalcula al guardar.
+    val canManage = job?.status?.let { it == "invoiced" || it !in ADMIN_MATERIAL_BLOCKED_STATUSES } == true
+    val isInvoicedEditable = job?.status == "invoiced"
     val rows = remember(jobMaterials, catalog) {
         jobMaterials.sortedBy { item ->
             val name = item.materialUuid?.let { catalogByUuid[it]?.name }
@@ -189,6 +191,22 @@ internal fun AdminJobMaterialsManager(
                     Text(" Agregar material")
                 }
 
+                if (isInvoicedEditable) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "El montaje ya está facturado: los cambios en materiales actualizan el total de la factura.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (missingPriceRows.isNotEmpty()) {
+                        Text(
+                            "Hay materiales sin precio: no suman al total. Usa el icono de editar para asignarles precio.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SolarError,
+                        )
+                    }
+                }
+
                 if (!canManage) {
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -242,7 +260,7 @@ internal fun AdminJobMaterialsManager(
                             IconButton(onClick = { editing = item }, enabled = canManage) {
                                 Icon(Icons.Filled.Edit, contentDescription = "Modificar $name", tint = SolarGreen)
                             }
-                            IconButton(onClick = { deleting = item }, enabled = canManage) {
+                            IconButton(onClick = { deleting = item }, enabled = canManage && !(isInvoicedEditable && rows.size <= 1)) {
                                 Icon(Icons.Filled.Delete, contentDescription = "Eliminar $name", tint = SolarError)
                             }
                         }

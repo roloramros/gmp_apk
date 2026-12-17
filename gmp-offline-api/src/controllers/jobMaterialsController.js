@@ -6,11 +6,35 @@
 // Roles: admin, o trabajador asignado al job (mismo criterio que start/finish).
 // Se bloquea agregar/quitar/modificar si el job está 'cancelled' o en cualquier estado
 // desde 'invoiced' en adelante (invoiced, partially_paid, paid).
+// Excepción: un admin puede corregir materiales de un job 'invoiced' (aún sin pagos);
+// en ese caso se recalcula jobs.total_amount con la suma de los materiales.
 
 const pool = require('../db/pool');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BLOCKED_STATUSES = ['cancelled', 'invoiced', 'partially_paid', 'paid'];
+
+function isBlockedFor(job, user) {
+  if (job.status === 'invoiced' && user.role === 'admin') return false;
+  return BLOCKED_STATUSES.includes(job.status);
+}
+
+// Recalcula el total facturado a partir de los materiales vigentes.
+// Solo aplica a jobs 'invoiced' y nunca deja el total en 0.
+async function recalcInvoicedTotal(job) {
+  if (job.status !== 'invoiced') return;
+  await pool.query(
+    `UPDATE jobs j
+     SET total_amount = s.total, updated_at = now()
+     FROM (
+       SELECT ROUND(COALESCE(SUM(quantity * COALESCE(unit_price, 0)), 0), 2) AS total
+       FROM job_materials
+       WHERE job_id = $1 AND deleted_at IS NULL
+     ) s
+     WHERE j.id = $1 AND j.status = 'invoiced' AND s.total > 0`,
+    [job.id]
+  );
+}
 
 function isValidUuid(v) {
   return typeof v === 'string' && UUID_RE.test(v);
@@ -87,7 +111,7 @@ async function addMaterial(req, res) {
   try {
     const job = await findJob(req.user.company_id, jobUuid);
     if (!job) return res.status(404).json({ error_code: 'not_found', message: 'Job no encontrado.' });
-    if (BLOCKED_STATUSES.includes(job.status)) {
+    if (isBlockedFor(job, req.user)) {
       return res.status(409).json({
         error_code: 'job_closed',
         message: `No se pueden agregar materiales a un job en estado '${job.status}'.`,
@@ -125,6 +149,7 @@ async function addMaterial(req, res) {
            WHERE uuid = $3`,
           [qty, resolvedUnitPrice, existing.rows[0].uuid]
         );
+        await recalcInvoicedTotal(job);
         return res.status(200).json(await getFullJobMaterial(existing.rows[0].uuid));
       }
     } else {
@@ -148,6 +173,7 @@ async function addMaterial(req, res) {
            WHERE uuid = $3`,
           [qty, resolvedUnitPrice, existing.rows[0].uuid]
         );
+        await recalcInvoicedTotal(job);
         return res.status(200).json(await getFullJobMaterial(existing.rows[0].uuid));
       }
     }
@@ -169,6 +195,7 @@ async function addMaterial(req, res) {
       ]
     );
 
+    await recalcInvoicedTotal(job);
     return res.status(201).json(await getFullJobMaterial(insertResult.rows[0].uuid));
   } catch (err) {
     if (err.code === '23505') {
@@ -203,7 +230,7 @@ async function updateMaterial(req, res) {
   try {
     const job = await findJob(req.user.company_id, jobUuid);
     if (!job) return res.status(404).json({ error_code: 'not_found', message: 'Job no encontrado.' });
-    if (BLOCKED_STATUSES.includes(job.status)) {
+    if (isBlockedFor(job, req.user)) {
       return res.status(409).json({
         error_code: 'job_closed',
         message: `No se pueden modificar materiales de un job en estado '${job.status}'.`,
@@ -223,6 +250,7 @@ async function updateMaterial(req, res) {
     if (result.rows.length === 0) {
       return res.status(404).json({ error_code: 'not_found', message: 'Material de job no encontrado.' });
     }
+    await recalcInvoicedTotal(job);
     return res.status(200).json(await getFullJobMaterial(result.rows[0].uuid));
   } catch (err) {
     console.error('[jobMaterials] Error en updateMaterial:', err);
@@ -239,7 +267,7 @@ async function removeMaterial(req, res) {
   try {
     const job = await findJob(req.user.company_id, jobUuid);
     if (!job) return res.status(404).json({ error_code: 'not_found', message: 'Job no encontrado.' });
-    if (BLOCKED_STATUSES.includes(job.status)) {
+    if (isBlockedFor(job, req.user)) {
       return res.status(409).json({
         error_code: 'job_closed',
         message: `No se pueden quitar materiales de un job en estado '${job.status}'.`,
@@ -262,6 +290,7 @@ async function removeMaterial(req, res) {
     if (result.rows.length === 0) {
       return res.status(404).json({ error_code: 'not_found', message: 'Material de job no encontrado.' });
     }
+    await recalcInvoicedTotal(job);
     return res.status(200).json({ ok: true, uuid: result.rows[0].uuid });
   } catch (err) {
     console.error('[jobMaterials] Error en removeMaterial:', err);

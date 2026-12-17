@@ -92,6 +92,11 @@ class WorkerJobRepository @Inject constructor(
     }
 
     suspend fun addCatalogMaterial(jobUuid: String, materialUuid: String, quantityToAdd: String) {
+        addCatalogMaterialInternal(jobUuid, materialUuid, quantityToAdd)
+        recalcInvoicedTotal(jobUuid)
+    }
+
+    private suspend fun addCatalogMaterialInternal(jobUuid: String, materialUuid: String, quantityToAdd: String) {
         val delta = quantityToAdd.toDoubleOrNull() ?: return
         if (delta <= 0.0) return
         val material = materialDao.getByUuid(materialUuid) ?: return
@@ -131,6 +136,17 @@ class WorkerJobRepository @Inject constructor(
     }
 
     suspend fun addCustomMaterial(
+        jobUuid: String,
+        name: String,
+        unit: String,
+        quantityToAdd: String,
+        unitPrice: String?,
+    ) {
+        addCustomMaterialInternal(jobUuid, name, unit, quantityToAdd, unitPrice)
+        recalcInvoicedTotal(jobUuid)
+    }
+
+    private suspend fun addCustomMaterialInternal(
         jobUuid: String,
         name: String,
         unit: String,
@@ -204,6 +220,7 @@ class WorkerJobRepository @Inject constructor(
             httpMethod = "PATCH",
             payload = mapOf("quantity" to formatted, "unit_price" to formattedPrice),
         )
+        recalcInvoicedTotal(jobUuid)
     }
 
     suspend fun removeJobMaterial(jobUuid: String, itemUuid: String) {
@@ -211,6 +228,23 @@ class WorkerJobRepository @Inject constructor(
         if (item.jobUuid != jobUuid) return
         jobMaterialDao.deleteByUuids(listOf(itemUuid))
         commandQueue.enqueue(endpointPath = "/jobs/$jobUuid/materials/$itemUuid", httpMethod = "DELETE", payload = emptyMap())
+        recalcInvoicedTotal(jobUuid)
+    }
+
+    // Un montaje facturado (sin pagos aún) puede corregir sus materiales: el total
+    // facturado se recalcula localmente con la misma regla que aplica el backend
+    // (suma cantidad x precio, materiales sin precio cuentan 0, nunca queda en 0).
+    private suspend fun recalcInvoicedTotal(jobUuid: String) {
+        val job = jobDao.getByUuid(jobUuid) ?: return
+        if (job.status != "invoiced") return
+        val total = jobMaterialDao.getByJob(jobUuid).fold(BigDecimal.ZERO) { acc, item ->
+            val quantity = item.quantity.toBigDecimalOrNull() ?: BigDecimal.ZERO
+            val unitPrice = item.unitPrice?.toBigDecimalOrNull() ?: BigDecimal.ZERO
+            acc + quantity.multiply(unitPrice)
+        }.setScale(2, RoundingMode.HALF_UP)
+        if (total <= BigDecimal.ZERO) return
+        val formatted = total.toPlainString()
+        jobDao.upsertAll(listOf(job.copy(totalAmount = formatted, price = formatted, updatedAt = isoNowUtc())))
     }
 
     private fun encodeCustomDescription(name: String, unit: String): String = "$name|||unit:$unit"

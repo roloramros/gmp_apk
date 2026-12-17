@@ -12,6 +12,9 @@ interface JobMaterialDao {
     @Query("SELECT * FROM job_materials WHERE jobUuid = :jobUuid")
     fun observeByJob(jobUuid: String): Flow<List<JobMaterialEntity>>
 
+    @Query("SELECT * FROM job_materials WHERE jobUuid = :jobUuid")
+    suspend fun getByJob(jobUuid: String): List<JobMaterialEntity>
+
     @Query("SELECT * FROM job_materials WHERE uuid = :uuid LIMIT 1")
     suspend fun getByUuid(uuid: String): JobMaterialEntity?
 
