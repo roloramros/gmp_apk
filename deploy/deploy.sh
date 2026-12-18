@@ -93,7 +93,7 @@ if [ "$VERSION_CODE" -le "$PUBLISHED" ]; then
   exit 0
 fi
 
-NOTES="$(git log -1 --pretty=%s "$NEW_HEAD" | sed 's/\[obligatoria\]//g')"
+NOTES="$(git log -1 --pretty=%s "$NEW_HEAD" | sed -e 's/\[obligatoria\]//g' -e 's/ *$//')"
 ARGS=("$APK" "$NOTES")
 git log -1 --pretty=%B "$NEW_HEAD" | grep -q '\[obligatoria\]' && ARGS+=("--obligatoria")
 "$API_DIR/scripts/publish_apk.sh" "${ARGS[@]}"
