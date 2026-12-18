@@ -2,4 +2,6 @@
 <!-- PDFs de cotización que se comparten por WhatsApp/correo (ver BillingPdfGenerator.createQuoteShareUri). -->
 <paths>
     <cache-path name="shared_pdfs" path="shared_pdfs/" />
+    <!-- APK de una versión nueva, para pasársela al instalador de Android (ver AppUpdateRepository). -->
+    <cache-path name="app_updates" path="app_updates/" />
 </paths>

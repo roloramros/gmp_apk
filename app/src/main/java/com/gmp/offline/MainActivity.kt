@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import com.gmp.offline.data.repository.AuthRepository
 import com.gmp.offline.ui.nav.GmpNavGraph
 import com.gmp.offline.ui.theme.GmpTheme
+import com.gmp.offline.ui.update.AppUpdateGate
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -34,6 +35,7 @@ class MainActivity : ComponentActivity() {
             GmpTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     GmpNavGraph(authRepository = authRepository)
+                    AppUpdateGate()
                 }
             }
         }

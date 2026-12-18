@@ -37,6 +37,8 @@ const companyProfileRoutes = require('./routes/companyProfile');
 app.use('/', companyProfileRoutes);
 const publicRoutes = require('./routes/public');
 app.use('/public', publicRoutes);
+const appVersionRoutes = require('./routes/appVersion');
+app.use('/app', appVersionRoutes);
 
 app.get('/health', async (req, res) => {
   try {

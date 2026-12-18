@@ -16,4 +16,10 @@ const CATALOG_KIT_PHOTOS_DIR = path.join(UPLOAD_ROOT, 'catalog_kit_photos');
 const CATALOG_PRODUCT_PHOTOS_DIR = path.join(UPLOAD_ROOT, 'catalog_product_photos');
 const GALLERY_PHOTOS_DIR = path.join(UPLOAD_ROOT, 'gallery_photos');
 
-module.exports = { UPLOAD_ROOT, JOB_PHOTOS_DIR, CATALOG_KIT_PHOTOS_DIR, CATALOG_PRODUCT_PHOTOS_DIR, GALLERY_PHOTOS_DIR };
+// APKs publicadas para la actualización automática de la app (ver
+// controllers/appVersionController.js). Se puede cambiar con APP_RELEASES_DIR.
+const APP_RELEASES_DIR = process.env.APP_RELEASES_DIR
+  ? path.resolve(process.env.APP_RELEASES_DIR)
+  : path.join(UPLOAD_ROOT, 'app_releases');
+
+module.exports = { UPLOAD_ROOT, JOB_PHOTOS_DIR, CATALOG_KIT_PHOTOS_DIR, CATALOG_PRODUCT_PHOTOS_DIR, GALLERY_PHOTOS_DIR, APP_RELEASES_DIR };
