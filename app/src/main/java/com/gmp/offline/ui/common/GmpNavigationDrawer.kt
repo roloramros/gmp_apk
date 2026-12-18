@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gmp.offline.BuildConfig
 import com.gmp.offline.ui.theme.SolarAmber
 import com.gmp.offline.ui.theme.SolarError
 import com.gmp.offline.ui.theme.SolarGreen
@@ -174,6 +175,11 @@ fun GmpNavigationDrawer(
                     Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                         Text(fullName ?: "Usuario", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         TextButton(onClick = { closeDrawer(); onLogout() }) { Text("Cerrar sesión") }
+                        Text(
+                            "Versión ${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
