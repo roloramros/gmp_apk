@@ -22,7 +22,7 @@ import javax.inject.Inject
 //   PATCH  /catalog-kits/:uuid body: subconjunto de los mismos campos
 //   DELETE /catalog-kits/:uuid sin body (soft delete)
 // Las fotos de cada kit NO pasan por acá — ver CatalogKitPhotoRepository,
-// que sube directo por multipart (mismo motivo que WorkerPhotoRepository:
+// que sube directo por multipart (mismo motivo que JobPhotoRepository:
 // el outbox JSON genérico no maneja adjuntos de archivo).
 class CatalogKitsRepository @Inject constructor(
     private val catalogKitDao: CatalogKitDao,

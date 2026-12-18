@@ -6,7 +6,6 @@ const router = express.Router();
 const { authenticate, requireRole } = require('../middleware/auth');
 const idempotency = require('../middleware/idempotency');
 const { uploadPhotoMiddleware } = require('../middleware/upload');
-const workerPhotoLimit = require('../middleware/workerPhotoLimit');
 const jobsController = require('../controllers/jobsController');
 const jobsActionsController = require('../controllers/jobsActionsController');
 const jobRegularizeController = require('../controllers/jobRegularizeController');
@@ -43,7 +42,6 @@ router.post(
   '/:uuid/photos',
   authenticate,
   requireRole('admin', 'comercial', 'trabajador'),
-  workerPhotoLimit,
   uploadPhotoMiddleware,
   idempotency,
   jobPhotosController.uploadPhoto

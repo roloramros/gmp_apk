@@ -12,11 +12,11 @@ import com.gmp.offline.data.local.entities.MaterialEntity
 import com.gmp.offline.data.local.entities.StaffEntity
 import com.gmp.offline.data.repository.AssignmentRepository
 import com.gmp.offline.data.repository.JobDetailRepository
+import com.gmp.offline.data.repository.JobPhotoRepository
 import com.gmp.offline.data.repository.JobsRepository
 import com.gmp.offline.data.repository.PhotoActionResult
 import com.gmp.offline.data.repository.StaffRepository
 import com.gmp.offline.data.repository.WorkerJobRepository
-import com.gmp.offline.data.repository.WorkerPhotoRepository
 import com.gmp.offline.data.session.SessionManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,7 +43,7 @@ class JobDetailViewModel @Inject constructor(
     private val assignmentRepository: AssignmentRepository,
     private val staffRepository: StaffRepository,
     private val workerJobRepository: WorkerJobRepository,
-    private val workerPhotoRepository: WorkerPhotoRepository,
+    private val jobPhotoRepository: JobPhotoRepository,
     sessionManager: SessionManager,
 ) : ViewModel() {
 
@@ -56,7 +56,6 @@ class JobDetailViewModel @Inject constructor(
     val currentUserUuid: String = sessionManager.userUuid.orEmpty()
     val canEditJob: Boolean = sessionManager.role == "admin" || sessionManager.role == "comercial"
     val canCancelJob: Boolean = canEditJob
-    val canManagePhoto: Boolean = !isWorker
 
     val job: StateFlow<JobEntity?> = jobsRepository.observeJob(jobUuid)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -87,27 +86,19 @@ class JobDetailViewModel @Inject constructor(
         .map { items -> items.sortedBy { it.name.lowercase() } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val photos: StateFlow<List<JobPhotoEntity>> = combine(
-        jobDetailRepository.observePhotos(jobUuid),
-        staff,
-    ) { items, people ->
-        val rolesByUuid = people.associate { it.uuid to it.role }
-        items.sortedWith(
-            compareBy<JobPhotoEntity> {
-                if (rolesByUuid[it.uploadedByUuid] == "admin" || rolesByUuid[it.uploadedByUuid] == "comercial") 0 else 1
-            }.thenBy { it.createdAt },
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val photos: StateFlow<List<JobPhotoEntity>> = jobDetailRepository.observePhotos(jobUuid)
+        .map { items -> items.sortedBy { it.createdAt } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val photo: StateFlow<JobPhotoEntity?> = photos
-        .combine(job) { items, _ -> items.firstOrNull() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    // uuid -> nombre, para mostrar quién subió cada foto.
+    val staffNames: StateFlow<Map<String, String>> = staff
+        .map { people -> people.associate { it.uuid to it.fullName } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private val _photoState = MutableStateFlow<PhotoUiState>(PhotoUiState.Idle)
     val photoState: StateFlow<PhotoUiState> = _photoState.asStateFlow()
 
-    private val _workerPhotoState = MutableStateFlow<PhotoUiState>(PhotoUiState.Idle)
-    val workerPhotoState: StateFlow<PhotoUiState> = _workerPhotoState.asStateFlow()
+    fun canDeletePhoto(photo: JobPhotoEntity): Boolean = jobPhotoRepository.canDelete(photo)
 
     fun startWorkerJob() {
         if (!isWorker && !isAdmin) return
@@ -159,57 +150,25 @@ class JobDetailViewModel @Inject constructor(
         viewModelScope.launch { workerJobRepository.removeJobMaterial(jobUuid, itemUuid) }
     }
 
-    fun addWorkerPhoto(imageUri: Uri) {
-        if (!isWorker) return
-        viewModelScope.launch {
-            _workerPhotoState.value = PhotoUiState.Uploading
-            when (val result = workerPhotoRepository.addPhoto(jobUuid, imageUri)) {
-                is PhotoActionResult.Success -> _workerPhotoState.value = PhotoUiState.Idle
-                is PhotoActionResult.Error -> _workerPhotoState.value = PhotoUiState.Error(result.message)
-            }
-        }
-    }
-
-    fun retryWorkerPhoto(photoUuid: String) {
-        if (!isWorker) return
-        viewModelScope.launch {
-            _workerPhotoState.value = PhotoUiState.Uploading
-            when (val result = workerPhotoRepository.retryPhoto(jobUuid, photoUuid)) {
-                is PhotoActionResult.Success -> _workerPhotoState.value = PhotoUiState.Idle
-                is PhotoActionResult.Error -> _workerPhotoState.value = PhotoUiState.Error(result.message)
-            }
-        }
-    }
-
-    fun clearWorkerPhotoError() {
-        _workerPhotoState.value = PhotoUiState.Idle
-    }
-
-    fun addPhoto(imageUri: Uri) {
-        if (!canManagePhoto) return
+    private fun runPhotoAction(action: suspend () -> PhotoActionResult) {
         viewModelScope.launch {
             _photoState.value = PhotoUiState.Uploading
-            when (val result = jobDetailRepository.addPhoto(jobUuid, imageUri)) {
-                is PhotoActionResult.Success -> _photoState.value = PhotoUiState.Idle
-                is PhotoActionResult.Error -> _photoState.value = PhotoUiState.Error(result.message)
+            _photoState.value = when (val result = action()) {
+                is PhotoActionResult.Success -> PhotoUiState.Idle
+                is PhotoActionResult.Error -> PhotoUiState.Error(result.message)
             }
         }
     }
 
-    fun retryPhotoUpload() {
-        if (!canManagePhoto) return
+    fun addPhoto(imageUri: Uri) = runPhotoAction { jobPhotoRepository.addPhoto(jobUuid, imageUri) }
+
+    fun retryPhoto(photoUuid: String) = runPhotoAction { jobPhotoRepository.retryPhoto(jobUuid, photoUuid) }
+
+    fun removePhoto(photoUuid: String) {
         viewModelScope.launch {
-            _photoState.value = PhotoUiState.Uploading
-            when (val result = jobDetailRepository.retryPhotoUpload(jobUuid)) {
-                is PhotoActionResult.Success -> _photoState.value = PhotoUiState.Idle
-                is PhotoActionResult.Error -> _photoState.value = PhotoUiState.Error(result.message)
-            }
+            val result = jobPhotoRepository.removePhoto(jobUuid, photoUuid)
+            if (result is PhotoActionResult.Error) _photoState.value = PhotoUiState.Error(result.message)
         }
-    }
-
-    fun removePhoto() {
-        if (!canManagePhoto) return
-        viewModelScope.launch { jobDetailRepository.removePhoto(jobUuid) }
     }
 
     fun clearPhotoError() {

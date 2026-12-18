@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gmp.offline.ui.comercial.JobDetailViewModel
+import com.gmp.offline.ui.common.JobPhotosCard
 import com.gmp.offline.ui.common.jobStatusColor
 import com.gmp.offline.ui.common.jobStatusLabel
 import com.gmp.offline.ui.theme.SolarError
@@ -72,7 +73,8 @@ fun WorkerJobDetailScreen(
     val jobMaterials by viewModel.jobMaterials.collectAsStateWithLifecycle()
     val materialCatalog by viewModel.materialCatalog.collectAsStateWithLifecycle()
     val photos by viewModel.photos.collectAsStateWithLifecycle()
-    val workerPhotoState by viewModel.workerPhotoState.collectAsStateWithLifecycle()
+    val photoState by viewModel.photoState.collectAsStateWithLifecycle()
+    val staffNames by viewModel.staffNames.collectAsStateWithLifecycle()
 
     var showMore by remember { mutableStateOf(false) }
     var showMaterialDialog by remember { mutableStateOf(false) }
@@ -201,14 +203,16 @@ fun WorkerJobDetailScreen(
                 }
             }
 
-            WorkerPhotosCard(
+            JobPhotosCard(
                 photos = photos,
+                staffNames = staffNames,
                 currentUserUuid = viewModel.currentUserUuid,
-                photoState = workerPhotoState,
-                onAddPhoto = viewModel::addWorkerPhoto,
-                onRetryPhoto = viewModel::retryWorkerPhoto,
-                onDismissError = viewModel::clearWorkerPhotoError,
-                canAddPhoto = currentJob.status == "in_progress",
+                photoState = photoState,
+                canDelete = viewModel::canDeletePhoto,
+                onAddPhoto = viewModel::addPhoto,
+                onRetryPhoto = viewModel::retryPhoto,
+                onRemovePhoto = viewModel::removePhoto,
+                onDismissError = viewModel::clearPhotoError,
             )
 
             if (currentJob.status == "in_progress") {

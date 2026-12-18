@@ -2,7 +2,9 @@ package com.gmp.offline.ui.comercial
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gmp.offline.data.local.dao.JobPhotoDao
 import com.gmp.offline.data.local.entities.JobEntity
+import com.gmp.offline.data.local.entities.JobPhotoEntity
 import com.gmp.offline.data.repository.AuthRepository
 import com.gmp.offline.data.repository.JobsRepository
 import com.gmp.offline.data.repository.OutboxRepository
@@ -23,6 +25,7 @@ data class ComercialJobRow(
     val job: JobEntity,
     val clientName: String?,
     val pendingSync: Boolean,
+    val photos: List<JobPhotoEntity> = emptyList(),
 )
 
 val JOB_STATUS_ORDER = listOf(
@@ -37,6 +40,7 @@ class ComercialJobsListViewModel @Inject constructor(
     private val jobsRepository: JobsRepository,
     staffRepository: StaffRepository,
     outboxRepository: OutboxRepository,
+    jobPhotoDao: JobPhotoDao,
 ) : ViewModel() {
 
     val currentFullName: String? get() = authRepository.currentFullName
@@ -46,8 +50,10 @@ class ComercialJobsListViewModel @Inject constructor(
         jobsRepository.observeJobs(),
         staffRepository.observeStaff(),
         outboxRepository.observePending(),
-    ) { jobs, staff, pending ->
+        jobPhotoDao.observeAll(),
+    ) { jobs, staff, pending, photos ->
         val staffByUuid = staff.associateBy { it.uuid }
+        val photosByJob = photos.groupBy { it.jobUuid }
         jobs
             .sortedWith(
                 compareByDescending<JobEntity> { it.scheduledAt ?: it.proposedDate ?: "" }
@@ -64,6 +70,7 @@ class ComercialJobsListViewModel @Inject constructor(
                                 operation.httpMethod == "POST" &&
                                 operation.payloadJson.contains(job.uuid))
                     },
+                    photos = photosByJob[job.uuid].orEmpty(),
                 )
             }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

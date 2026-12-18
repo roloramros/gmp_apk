@@ -14,13 +14,9 @@ interface JobPhotoDao {
     @Query("SELECT * FROM job_photos WHERE jobUuid = :jobUuid ORDER BY createdAt ASC")
     suspend fun getByJob(jobUuid: String): List<JobPhotoEntity>
 
-    @Query("""
-        SELECT * FROM job_photos
-        WHERE jobUuid = :jobUuid
-          AND uploadedByUuid IN (SELECT uuid FROM staff WHERE role IN ('admin', 'comercial'))
-        ORDER BY createdAt ASC LIMIT 1
-    """)
-    suspend fun getFirstByJob(jobUuid: String): JobPhotoEntity?
+    // Para el icono de fotos en las cards de la lista de montajes.
+    @Query("SELECT * FROM job_photos ORDER BY createdAt ASC")
+    fun observeAll(): Flow<List<JobPhotoEntity>>
 
     @Query("SELECT * FROM job_photos WHERE uuid = :uuid LIMIT 1")
     suspend fun getByUuid(uuid: String): JobPhotoEntity?

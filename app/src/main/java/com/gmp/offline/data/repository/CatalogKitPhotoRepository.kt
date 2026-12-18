@@ -31,7 +31,7 @@ import javax.inject.Inject
 
 // Fotos de un kit del catálogo (varias por kit, a diferencia de la foto
 // única de comercial en JobDetailRepository). Mismo patrón exacto que
-// WorkerPhotoRepository: se guarda localmente YA (comprimida) con
+// JobPhotoRepository: se guarda localmente YA (comprimida) con
 // uploadStatus="uploading", se intenta subir por multipart de inmediato
 // (fuera del outbox JSON genérico — CommandDispatcher no maneja adjuntos),
 // y si falla queda en "error" con reintento manual desde la UI. No hay

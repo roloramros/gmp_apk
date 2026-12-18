@@ -2,10 +2,6 @@ package com.gmp.offline.ui.comercial
 
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,16 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -37,7 +30,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,24 +53,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
-import com.gmp.offline.BuildConfig
-import com.gmp.offline.data.local.entities.JobPhotoEntity
+import com.gmp.offline.ui.common.JobPhotosCard
 import com.gmp.offline.data.local.entities.StaffEntity
 import com.gmp.offline.ui.common.jobStatusColor
 import com.gmp.offline.ui.common.jobStatusLabel
 import com.gmp.offline.ui.theme.SolarError
 import com.gmp.offline.ui.theme.SolarGreen
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -99,16 +84,13 @@ fun JobDetailScreen(
     val assignableStaff by viewModel.assignableStaff.collectAsStateWithLifecycle()
     val photos by viewModel.photos.collectAsStateWithLifecycle()
     val photoState by viewModel.photoState.collectAsStateWithLifecycle()
+    val staffNames by viewModel.staffNames.collectAsStateWithLifecycle()
     val jobMaterials by viewModel.jobMaterials.collectAsStateWithLifecycle()
     val materialCatalog by viewModel.materialCatalog.collectAsStateWithLifecycle()
 
     var showCancelConfirm by remember { mutableStateOf(false) }
     var showStartConfirm by remember { mutableStateOf(false) }
     var showFinishConfirm by remember { mutableStateOf(false) }
-
-    val pickImageLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri -> uri?.let { viewModel.addPhoto(it) } }
 
     val currentJob = job
     val catalogByUuid = materialCatalog.associateBy { it.uuid }
@@ -266,19 +248,16 @@ fun JobDetailScreen(
                 )
             }
 
-            PhotoSection(
+            JobPhotosCard(
                 photos = photos,
+                staffNames = staffNames,
+                currentUserUuid = viewModel.currentUserUuid,
                 photoState = photoState,
-                canManagePhoto = viewModel.canManagePhoto,
-                canRemovePhoto = !viewModel.isAdmin,
-                onPickPhoto = {
-                    pickImageLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                    )
-                },
-                onRetry = { viewModel.retryPhotoUpload() },
-                onRemove = { viewModel.removePhoto() },
-                onDismissError = { viewModel.clearPhotoError() },
+                canDelete = viewModel::canDeletePhoto,
+                onAddPhoto = viewModel::addPhoto,
+                onRetryPhoto = viewModel::retryPhoto,
+                onRemovePhoto = viewModel::removePhoto,
+                onDismissError = viewModel::clearPhotoError,
             )
 
             if (viewModel.isAdmin) {
@@ -550,174 +529,6 @@ private fun isoAssignDateToUtcMillis(isoDate: String): Long? {
         utcAssignDateFormat().parse(isoDate)?.time
     } catch (e: Exception) {
         null
-    }
-}
-
-@Composable
-private fun PhotoSection(
-    photos: List<JobPhotoEntity>,
-    photoState: PhotoUiState,
-    canManagePhoto: Boolean,
-    canRemovePhoto: Boolean,
-    onPickPhoto: () -> Unit,
-    onRetry: () -> Unit,
-    onRemove: () -> Unit,
-    onDismissError: () -> Unit,
-) {
-    var selectedPhoto by remember { mutableStateOf<JobPhotoEntity?>(null) }
-    var expanded by remember { mutableStateOf(false) }
-
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "Fotos del montaje",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                SmallExpandButton(expanded = expanded, onClick = { expanded = !expanded })
-            }
-
-            if (expanded) {
-                Spacer(Modifier.height(12.dp))
-
-                if (photoState is PhotoUiState.Uploading) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        CircularProgressIndicator(color = SolarGreen, modifier = Modifier.size(24.dp))
-                        Text("Subiendo foto...", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Spacer(Modifier.height(10.dp))
-                }
-
-                if (photos.isEmpty()) {
-                    Text(
-                        if (canManagePhoto) "Todavía no hay fotos del montaje." else "No hay fotos del montaje.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (canManagePhoto) {
-                        Spacer(Modifier.height(10.dp))
-                        Button(
-                            onClick = onPickPhoto,
-                            colors = ButtonDefaults.buttonColors(containerColor = SolarGreen),
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Agregar foto")
-                        }
-                    }
-                } else {
-                    photos.forEachIndexed { index, item ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable(enabled = item.uploadStatus != "error") { selectedPhoto = item }
-                                .padding(vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(SolarGreen.copy(alpha = 0.15f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text("📷", style = MaterialTheme.typography.titleMedium)
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Foto ${index + 1}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Text(
-                                    when (item.uploadStatus) {
-                                        "error" -> "Error al subir"
-                                        "uploading" -> "Subiendo..."
-                                        else -> "Tocar para ver"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (item.uploadStatus == "error") SolarError else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-
-                        if (index == 0 && canManagePhoto && (item.uploadStatus == "error" || canRemovePhoto)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (item.uploadStatus == "error") {
-                                    Button(
-                                        onClick = onRetry,
-                                        colors = ButtonDefaults.buttonColors(containerColor = SolarGreen),
-                                    ) {
-                                        Text("Reintentar")
-                                    }
-                                }
-                                if (canRemovePhoto) {
-                                    OutlinedButton(onClick = onRemove) {
-                                        Icon(Icons.Filled.Delete, contentDescription = null)
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Quitar")
-                                    }
-                                }
-                            }
-                            if (photos.size > 1) Spacer(Modifier.height(6.dp))
-                        }
-                    }
-                }
-
-                if (photoState is PhotoUiState.Error && canManagePhoto) {
-                    Spacer(Modifier.height(10.dp))
-                    Text(photoState.message, color = SolarError, style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = onDismissError) { Text("Cerrar") }
-                }
-            }
-        }
-    }
-
-    selectedPhoto?.let { item ->
-        if (item.uploadStatus != "error") {
-            Dialog(
-                onDismissRequest = { selectedPhoto = null },
-                properties = DialogProperties(usePlatformDefaultWidth = false),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val model: Any = item.localPath?.let { File(it) }
-                        ?: "${BuildConfig.API_BASE_URL.trimEnd('/')}${item.url}"
-                    AsyncImage(
-                        model = model,
-                        contentDescription = "Foto del montaje",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    TextButton(
-                        onClick = { selectedPhoto = null },
-                        modifier = Modifier.align(Alignment.TopEnd).padding(16.dp),
-                    ) {
-                        Text("Cerrar", color = Color.White)
-                    }
-                }
-            }
-        }
     }
 }
 

@@ -3,14 +3,15 @@
 // Fotos de trabajo (multipart, almacenamiento local en el VPS).
 // POST y DELETE requieren X-Command-Id (idempotencia).
 //
-// Roles de ESCRITURA (subir/borrar): admin, o trabajador asignado al job
-// (mismo criterio que job_materials — comercial NO puede escribir).
+// Subir: admin, comercial o trabajador asignado al job. Máximo
+// MAX_PHOTOS_PER_JOB fotos (no borradas) por job, sumando las de todos.
+// Borrar: admin cualquier foto; comercial/trabajador solo las que subieron
+// (el trabajador además debe seguir asignado al job).
 // Roles de LECTURA (servido del archivo): admin/comercial (todo en la
 // empresa), trabajador (solo sus jobs asignados), cliente (solo sus jobs) —
 // según la tabla de visibilidad de fase1-diseno-datos-sync.md sección 5.
 //
-// Se bloquea agregar/quitar si el job está 'cancelled' o en cualquier estado
-// desde 'invoiced' en adelante (mismo criterio aplicado en job_materials).
+// Las fotos se pueden agregar/quitar en cualquier estado del job.
 //
 // Storage: local en disco, bajo JOB_PHOTOS_DIR/<company_id>/<job_uuid>/<photo_uuid>.<ext>.
 // El soft delete NO borra el archivo físico (mismo principio que el resto del
@@ -24,7 +25,7 @@ const { JOB_PHOTOS_DIR } = require('../config/storage');
 const { ALLOWED_MIME_TYPES } = require('../middleware/upload');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const BLOCKED_STATUSES = ['cancelled', 'invoiced', 'partially_paid', 'paid'];
+const MAX_PHOTOS_PER_JOB = 5;
 
 function isValidUuid(v) {
   return typeof v === 'string' && UUID_RE.test(v);
@@ -93,12 +94,6 @@ async function uploadPhoto(req, res) {
   try {
     const job = await findJob(req.user.company_id, jobUuid);
     if (!job) return res.status(404).json({ error_code: 'not_found', message: 'Job no encontrado.' });
-    if (BLOCKED_STATUSES.includes(job.status)) {
-      return res.status(409).json({
-        error_code: 'job_closed',
-        message: `No se pueden agregar fotos a un job en estado '${job.status}'.`,
-      });
-    }
 
     const assigned = await isAssignedWorker(job.id, req.user);
     if (!assigned) {
@@ -110,22 +105,45 @@ async function uploadPhoto(req, res) {
     const filePath = path.join(dir, `${uuid}.${ext}`);
     const relativePath = path.relative(JOB_PHOTOS_DIR, filePath);
 
-    await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(filePath, req.file.buffer);
-
+    // El límite se valida dentro de una transacción con la fila del job
+    // bloqueada, para que dos subidas simultáneas no pasen de 5.
+    const client = await pool.connect();
     let insertResult;
+    let fileWritten = false;
     try {
-      insertResult = await pool.query(
+      await client.query('BEGIN');
+      await client.query('SELECT id FROM jobs WHERE id = $1 FOR UPDATE', [job.id]);
+      const countResult = await client.query(
+        `SELECT COUNT(*)::int AS total FROM job_photos WHERE job_id = $1 AND deleted_at IS NULL`,
+        [job.id]
+      );
+      if (countResult.rows[0].total >= MAX_PHOTOS_PER_JOB) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          error_code: 'job_photo_limit',
+          message: `Este montaje ya tiene las ${MAX_PHOTOS_PER_JOB} fotos permitidas.`,
+        });
+      }
+
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(filePath, req.file.buffer);
+      fileWritten = true;
+
+      insertResult = await client.query(
         `INSERT INTO job_photos
            (uuid, company_id, job_id, storage_url, uploaded_by_user_id, created_by_device_id)
          VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING uuid`,
         [uuid, req.user.company_id, job.id, relativePath, req.user.user_id, created_by_device_id || null]
       );
+      await client.query('COMMIT');
     } catch (dbErr) {
+      await client.query('ROLLBACK').catch(() => {});
       // Si falla el INSERT (p. ej. uuid_conflict), no dejamos el archivo huérfano.
-      await fs.unlink(filePath).catch(() => {});
+      if (fileWritten) await fs.unlink(filePath).catch(() => {});
       throw dbErr;
+    } finally {
+      client.release();
     }
 
     const fullRow = await getFullJobPhoto(insertResult.rows[0].uuid);
@@ -151,16 +169,26 @@ async function removePhoto(req, res) {
   try {
     const job = await findJob(req.user.company_id, jobUuid);
     if (!job) return res.status(404).json({ error_code: 'not_found', message: 'Job no encontrado.' });
-    if (BLOCKED_STATUSES.includes(job.status)) {
-      return res.status(409).json({
-        error_code: 'job_closed',
-        message: `No se pueden quitar fotos de un job en estado '${job.status}'.`,
-      });
-    }
 
     const assigned = await isAssignedWorker(job.id, req.user);
     if (!assigned) {
       return res.status(403).json({ error_code: 'forbidden', message: 'No estás asignado a este job.' });
+    }
+
+    const photoResult = await pool.query(
+      `SELECT uploaded_by_user_id FROM job_photos
+       WHERE uuid = $1 AND job_id = $2 AND company_id = $3 AND deleted_at IS NULL`,
+      [photoUuid, job.id, req.user.company_id]
+    );
+    const photo = photoResult.rows[0];
+    if (!photo) {
+      return res.status(404).json({ error_code: 'not_found', message: 'Foto no encontrada.' });
+    }
+    if (req.user.role !== 'admin' && String(photo.uploaded_by_user_id) !== String(req.user.user_id)) {
+      return res.status(403).json({
+        error_code: 'forbidden',
+        message: 'Solo puedes borrar las fotos que tú agregaste.',
+      });
     }
 
     const result = await pool.query(

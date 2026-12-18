@@ -8,6 +8,7 @@ import com.gmp.offline.data.local.entities.JobPhotoEntity
 import com.gmp.offline.data.remote.dto.JobPhotoDto
 import com.gmp.offline.data.remote.dto.toEntity
 import com.gmp.offline.data.session.SessionManager
+import com.gmp.offline.sync.CommandQueue
 import com.gmp.offline.sync.CommandResult
 import com.gmp.offline.util.PhotoCompressor
 import com.google.gson.Gson
@@ -28,17 +29,26 @@ import java.util.TimeZone
 import java.util.UUID
 import javax.inject.Inject
 
-class WorkerPhotoRepository @Inject constructor(
+// Fotos de un montaje (cualquier rol). Máximo [MAX_PHOTOS_PER_JOB] fotos por
+// montaje entre todos los usuarios, en cualquier estado del montaje.
+// Borrar: admin cualquier foto; comercial/trabajador solo las que subieron.
+// La subida es multipart directa (el outbox solo manda JSON); si falla queda
+// guardada localmente con uploadStatus="error" para reintentar. El borrado
+// de una foto ya sincronizada va por el outbox (DELETE).
+class JobPhotoRepository @Inject constructor(
     private val jobPhotoDao: JobPhotoDao,
+    private val commandQueue: CommandQueue,
     @ApplicationContext private val context: Context,
     private val okHttpClient: OkHttpClient,
     private val sessionManager: SessionManager,
 ) {
+    fun canDelete(photo: JobPhotoEntity): Boolean =
+        sessionManager.role == "admin" || photo.uploadedByUuid == sessionManager.userUuid
+
     suspend fun addPhoto(jobUuid: String, imageUri: Uri): PhotoActionResult = withContext(Dispatchers.IO) {
         val userUuid = sessionManager.userUuid.orEmpty()
-        val workerPhotos = jobPhotoDao.getByJob(jobUuid).count { it.uploadedByUuid == userUuid }
-        if (workerPhotos >= MAX_WORKER_PHOTOS) {
-            return@withContext PhotoActionResult.Error("Ya agregaste las 3 fotos permitidas para este trabajo.")
+        if (jobPhotoDao.getByJob(jobUuid).size >= MAX_PHOTOS_PER_JOB) {
+            return@withContext PhotoActionResult.Error("Este montaje ya tiene las $MAX_PHOTOS_PER_JOB fotos permitidas.")
         }
 
         val compressedBytes = try {
@@ -105,6 +115,25 @@ class WorkerPhotoRepository @Inject constructor(
         )
     }
 
+    suspend fun removePhoto(jobUuid: String, photoUuid: String): PhotoActionResult = withContext(Dispatchers.IO) {
+        val photo = jobPhotoDao.getByUuid(photoUuid)
+            ?: return@withContext PhotoActionResult.Error("No se encontró la foto.")
+        if (!canDelete(photo)) {
+            return@withContext PhotoActionResult.Error("Solo puedes borrar las fotos que tú agregaste.")
+        }
+        jobPhotoDao.deleteByUuids(listOf(photo.uuid))
+        photo.localPath?.let { path -> runCatching { File(path).delete() } }
+        // Si nunca se confirmó en el servidor (uploading/error) no hay nada que borrar allá.
+        if (photo.uploadStatus == "synced") {
+            commandQueue.enqueue(
+                endpointPath = "/jobs/$jobUuid/photos/${photo.uuid}",
+                httpMethod = "DELETE",
+                payload = emptyMap(),
+            )
+        }
+        PhotoActionResult.Success
+    }
+
     private suspend fun applyUploadResult(
         jobUuid: String,
         photoUuid: String,
@@ -147,7 +176,10 @@ class WorkerPhotoRepository @Inject constructor(
                     ),
                 ),
             )
-            PhotoActionResult.Error("El servidor rechazó la foto (código ${result.code}).")
+            val serverMessage = runCatching {
+                Gson().fromJson(result.responseBody, Map::class.java)?.get("message") as? String
+            }.getOrNull()
+            PhotoActionResult.Error(serverMessage ?: "El servidor rechazó la foto (código ${result.code}).")
         }
         is CommandResult.NetworkError -> {
             jobPhotoDao.upsertAll(
@@ -202,6 +234,6 @@ class WorkerPhotoRepository @Inject constructor(
     }
 
     companion object {
-        const val MAX_WORKER_PHOTOS = 3
+        const val MAX_PHOTOS_PER_JOB = 5
     }
 }

@@ -2,6 +2,7 @@ package com.gmp.offline.ui.worker
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gmp.offline.data.local.dao.JobPhotoDao
 import com.gmp.offline.data.local.dao.JobWorkerDao
 import com.gmp.offline.data.local.entities.JobEntity
 import com.gmp.offline.data.repository.AuthRepository
@@ -32,6 +33,7 @@ class WorkerJobsViewModel @Inject constructor(
     staffRepository: StaffRepository,
     outboxRepository: OutboxRepository,
     sessionManager: SessionManager,
+    jobPhotoDao: JobPhotoDao,
 ) : ViewModel() {
 
     private val currentUserUuid = sessionManager.userUuid.orEmpty()
@@ -44,7 +46,9 @@ class WorkerJobsViewModel @Inject constructor(
         jobWorkerDao.observeAll(),
         staffRepository.observeStaff(),
         outboxRepository.observePending(),
-    ) { jobs, assignments, staff, pending ->
+        jobPhotoDao.observeAll(),
+    ) { jobs, assignments, staff, pending, photos ->
+        val photosByJob = photos.groupBy { it.jobUuid }
         val assignedJobUuids = assignments
             .asSequence()
             .filter { it.userUuid == currentUserUuid }
@@ -66,6 +70,7 @@ class WorkerJobsViewModel @Inject constructor(
                     pendingSync = pending.any {
                         it.status == "pending" && it.endpointPath.contains(job.uuid)
                     },
+                    photos = photosByJob[job.uuid].orEmpty(),
                 )
             }
             .toList()
