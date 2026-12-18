@@ -23,6 +23,20 @@ export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 [ -s "$NVM_DIR/nvm.sh" ] && { set +eu; source "$NVM_DIR/nvm.sh"; set -eu; } || true
 [ -s "$HOME/.sdkman/bin/sdkman-init.sh" ] && { set +eu; source "$HOME/.sdkman/bin/sdkman-init.sh"; set -eu; } || true
 
+# Entorno propio del VPS (PATH con gradle/node/pm2, ANDROID_HOME, JAVA_HOME).
+# Se crea una vez desde una sesión SSH normal, donde todo funciona:
+#   { echo "export PATH=\"$PATH\""; [ -n "$ANDROID_HOME" ] && echo "export ANDROID_HOME=\"$ANDROID_HOME\""; [ -n "$JAVA_HOME" ] && echo "export JAVA_HOME=\"$JAVA_HOME\""; } > ~/.gmp-deploy.env
+# shellcheck disable=SC1091
+[ -f "$HOME/.gmp-deploy.env" ] && source "$HOME/.gmp-deploy.env"
+
+# Por si gradle no está en el PATH, se busca en los sitios habituales.
+if ! command -v gradle >/dev/null 2>&1; then
+  for d in "$HOME"/.sdkman/candidates/gradle/current/bin /opt/gradle/*/bin /opt/gradle/bin /usr/local/gradle*/bin /opt/gradle-*/bin "$HOME"/gradle*/bin; do
+    [ -x "$d/gradle" ] && { export PATH="$d:$PATH"; break; }
+  done
+fi
+command -v gradle >/dev/null 2>&1 || echo "!! No encuentro gradle. Crea ~/.gmp-deploy.env (ver arriba en deploy/deploy.sh)."
+
 FORCE_APK=false
 [ "${1:-}" = "--forzar-apk" ] && FORCE_APK=true
 
