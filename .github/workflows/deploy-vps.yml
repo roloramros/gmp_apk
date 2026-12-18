@@ -51,4 +51,4 @@ jobs:
             -o StrictHostKeyChecking=accept-new \
             -o ServerAliveInterval=30 \
             "$VPS_USER@$VPS_HOST" \
-            "bash '$REPO_DIR/deploy/deploy.sh' $EXTRA"
+            "set -e; cd '$REPO_DIR'; OLD=\$(git rev-parse HEAD); git fetch --quiet origin main; git merge --ff-only FETCH_HEAD; DEPLOY_FROM=\$OLD bash deploy/deploy.sh $EXTRA"

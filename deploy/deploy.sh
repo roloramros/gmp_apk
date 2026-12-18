@@ -31,7 +31,9 @@ API_DIR="$REPO_DIR/gmp-offline-api"
 cd "$REPO_DIR"
 
 echo "== Actualizando código en $REPO_DIR"
-OLD_HEAD="$(git rev-parse HEAD)"
+# El workflow ya hace el pull antes (para ejecutar siempre la versión nueva
+# de este script) y pasa en DEPLOY_FROM el commit que había antes.
+OLD_HEAD="${DEPLOY_FROM:-$(git rev-parse HEAD)}"
 git fetch --quiet origin main
 git merge --ff-only FETCH_HEAD
 NEW_HEAD="$(git rev-parse HEAD)"
