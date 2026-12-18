@@ -1,0 +1,54 @@
+# Despliega en el VPS en cada push a main: entra por SSH y ejecuta
+# deploy/deploy.sh (git pull, reinicio del backend, compilar y publicar la APK).
+#
+# Secretos del repo (Settings > Secrets and variables > Actions):
+#   VPS_HOST     IP o dominio del VPS (p. ej. 69.169.102.33)
+#   VPS_USER     usuario SSH
+#   VPS_SSH_KEY  clave privada SSH (contenido completo, con BEGIN/END)
+#   VPS_PORT     opcional, puerto SSH (22 por defecto)
+#   VPS_REPO_DIR opcional, carpeta del repo (/opt/gmp-offline-android/gmp_apk por defecto)
+name: Desplegar en el VPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      forzar_apk:
+        description: "Compilar la APK aunque el versionCode ya esté publicado"
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Desplegar por SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_REPO_DIR: ${{ secrets.VPS_REPO_DIR }}
+          FORZAR_APK: ${{ inputs.forzar_apk }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "Faltan los secretos VPS_HOST, VPS_USER o VPS_SSH_KEY."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          REPO_DIR="${VPS_REPO_DIR:-/opt/gmp-offline-android/gmp_apk}"
+          EXTRA=""
+          [ "$FORZAR_APK" = "true" ] && EXTRA="--forzar-apk"
+          ssh -i ~/.ssh/deploy_key -p "${VPS_PORT:-22}" \
+            -o StrictHostKeyChecking=accept-new \
+            -o ServerAliveInterval=30 \
+            "$VPS_USER@$VPS_HOST" \
+            "bash '$REPO_DIR/deploy/deploy.sh' $EXTRA"
