@@ -95,6 +95,29 @@ class StaffViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Pone una contraseña nueva a un miembro del personal (solo admin).
+     * Requiere red. onDone recibe true si el servidor la cambió.
+     */
+    fun resetPassword(uuid: String, newPassword: String, onDone: () -> Unit) {
+        if (newPassword.trim().length < 4) {
+            _errorMessage.value = "La contraseña debe tener al menos 4 caracteres."
+            return
+        }
+        viewModelScope.launch {
+            _isSaving.value = true
+            _errorMessage.value = null
+            try {
+                staffRepository.resetStaffPassword(uuid, newPassword)
+                onDone()
+            } catch (e: Exception) {
+                _errorMessage.value = e.message ?: "No se pudo cambiar la contraseña."
+            } finally {
+                _isSaving.value = false
+            }
+        }
+    }
+
     fun deactivate(uuid: String) {
         viewModelScope.launch {
             try {

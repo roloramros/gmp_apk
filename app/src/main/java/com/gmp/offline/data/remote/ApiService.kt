@@ -8,6 +8,7 @@ import com.gmp.offline.data.remote.dto.LoginRequest
 import com.gmp.offline.data.remote.dto.LoginResponse
 import com.gmp.offline.data.remote.dto.RemoteQuoteDto
 import com.gmp.offline.data.remote.dto.RemoteQuoteTemplateDto
+import com.gmp.offline.data.remote.dto.ResetStaffPasswordRequest
 import com.gmp.offline.data.remote.dto.StaffResponseDto
 import com.gmp.offline.data.remote.dto.SyncResponseDto
 import retrofit2.Response
@@ -27,6 +28,7 @@ interface ApiService {
     @GET("quote-templates") suspend fun listQuoteTemplates(): List<RemoteQuoteTemplateDto>
     @POST("staff") suspend fun createStaff(@Body body: CreateStaffRequest): StaffResponseDto
     @POST("staff/{uuid}/deactivate") suspend fun deactivateStaff(@Path("uuid") uuid: String): StaffResponseDto
+    @POST("staff/{uuid}/reset-password") suspend fun resetStaffPassword(@Path("uuid") uuid: String, @Body body: ResetStaffPasswordRequest): Response<Unit>
     @POST("device-tokens") suspend fun registerDeviceToken(@Body body: DeviceTokenRequest): Response<Unit>
     @DELETE("device-tokens") suspend fun unregisterDeviceToken(@Body body: DeviceTokenRequest): Response<Unit>
 }

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -33,9 +34,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +72,16 @@ fun StaffTabContent(
     var showForm by remember { mutableStateOf(false) }
     var deactivating by remember { mutableStateOf<StaffEntity?>(null) }
     var historyMember by remember { mutableStateOf<StaffEntity?>(null) }
+    var resettingMember by remember { mutableStateOf<StaffEntity?>(null) }
+    var resetDoneFor by remember { mutableStateOf<String?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(resetDoneFor) {
+        resetDoneFor?.let { name ->
+            snackbarHostState.showSnackbar("Contraseña de $name cambiada.")
+            resetDoneFor = null
+        }
+    }
 
     val normalizedQuery = searchQuery.trim()
     val visibleStaff = remember(staff, normalizedQuery) {
@@ -75,56 +89,81 @@ fun StaffTabContent(
         else staff.filter { it.fullName.contains(normalizedQuery, ignoreCase = true) }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Listado", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Button(
-                onClick = {
-                    viewModel.clearError()
-                    showForm = true
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = SolarGreen),
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("+ Añadir")
-            }
-        }
-
-        if (visibleStaff.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    if (normalizedQuery.isNotBlank()) {
-                        "No hay personal que coincida con \"$normalizedQuery\"."
-                    } else {
-                        "Aún no hay personal registrado."
+                Text("Listado", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Button(
+                    onClick = {
+                        viewModel.clearError()
+                        showForm = true
                     },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                    colors = ButtonDefaults.buttonColors(containerColor = SolarGreen),
+                ) {
+                    Text("+ Añadir")
+                }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(visibleStaff, key = { it.uuid }) { member ->
-                    StaffRow(
-                        member = member,
-                        onHistory = { historyMember = member },
-                        onDeactivate = { deactivating = member },
+
+            if (visibleStaff.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (normalizedQuery.isNotBlank()) {
+                            "No hay personal que coincida con \"$normalizedQuery\"."
+                        } else {
+                            "Aún no hay personal registrado."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(visibleStaff, key = { it.uuid }) { member ->
+                        StaffRow(
+                            member = member,
+                            onHistory = { historyMember = member },
+                            onResetPassword = {
+                                viewModel.clearError()
+                                resettingMember = member
+                            },
+                            onDeactivate = { deactivating = member },
+                        )
+                    }
                 }
             }
         }
+        SnackbarHost(snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter))
+    }
+
+    resettingMember?.let { member ->
+        ResetPasswordDialog(
+            member = member,
+            isSaving = isSaving,
+            errorMessage = errorMessage,
+            onDismiss = {
+                resettingMember = null
+                viewModel.clearError()
+            },
+            onSave = { newPassword ->
+                viewModel.resetPassword(member.uuid, newPassword) {
+                    resettingMember = null
+                    resetDoneFor = member.fullName
+                }
+            },
+        )
     }
 
     if (showForm) {
@@ -183,6 +222,7 @@ fun StaffTabContent(
 private fun StaffRow(
     member: StaffEntity,
     onHistory: () -> Unit,
+    onResetPassword: () -> Unit,
     onDeactivate: () -> Unit,
 ) {
     Card(
@@ -215,6 +255,14 @@ private fun StaffRow(
                     Icons.Filled.DateRange,
                     contentDescription = "Ver trabajos de ${member.fullName}",
                     tint = SolarGreen,
+                )
+            }
+
+            IconButton(onClick = onResetPassword) {
+                Icon(
+                    Icons.Filled.Lock,
+                    contentDescription = "Reiniciar contraseña de ${member.fullName}",
+                    tint = SolarAmberDeep,
                 )
             }
 
@@ -342,6 +390,82 @@ private fun StaffFormDialog(
             } else {
                 TextButton(onClick = { onSave(fullName, phoneNumber, password, role) }) {
                     Text("Crear usuario")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isSaving) {
+                Text("Cancelar")
+            }
+        },
+    )
+}
+
+@Composable
+private fun ResetPasswordDialog(
+    member: StaffEntity,
+    isSaving: Boolean,
+    errorMessage: String?,
+    onDismiss: () -> Unit,
+    onSave: (newPassword: String) -> Unit,
+) {
+    var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var localError by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        title = { Text("Reiniciar contraseña") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Escribe la nueva contraseña de \"${member.fullName}\" y díselo para que pueda entrar con ella.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it; localError = null },
+                    label = { Text("Nueva contraseña") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = staffFieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = confirmation,
+                    onValueChange = { confirmation = it; localError = null },
+                    label = { Text("Repetir contraseña") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = staffFieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val shownError = localError ?: errorMessage
+                if (shownError != null) {
+                    Text(shownError, color = SolarError, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            if (isSaving) {
+                CircularProgressIndicator(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = SolarGreen,
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                TextButton(onClick = {
+                    if (password != confirmation) {
+                        localError = "Las contraseñas no coinciden."
+                    } else {
+                        onSave(password)
+                    }
+                }) {
+                    Text("Cambiar contraseña")
                 }
             }
         },

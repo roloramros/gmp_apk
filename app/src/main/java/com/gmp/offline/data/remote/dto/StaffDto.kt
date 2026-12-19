@@ -10,6 +10,11 @@ data class CreateStaffRequest(
     @SerializedName("full_name") val fullName: String,
 )
 
+// Cuerpo de POST /staff/:uuid/reset-password (solo admin).
+data class ResetStaffPasswordRequest(
+    @SerializedName("new_password") val newPassword: String,
+)
+
 // Respuesta de POST /staff y POST /staff/:uuid/deactivate. Ambas devuelven
 // formas distintas (createStaff trae phone/role/created_at, deactivate NO
 // los trae — solo uuid/full_name/active), por eso todo menos `uuid` es

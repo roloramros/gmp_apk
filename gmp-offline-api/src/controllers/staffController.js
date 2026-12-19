@@ -57,6 +57,27 @@ async function deactivateStaff(req, res) {
   res.json(result.rows[0]);
 }
 
+// Reiniciar la contraseña de un miembro de la empresa (solo admin).
+// Sirve cuando alguien la olvidó: el admin le pone una nueva y se la comunica.
+async function resetStaffPassword(req, res) {
+  const { uuid } = req.params;
+  const { new_password } = req.body || {};
+  if (!new_password || String(new_password).trim().length < 4) {
+    return res.status(400).json({ error_code: 'invalid_password', message: 'La nueva contraseña debe tener al menos 4 caracteres' });
+  }
+  const password_hash = await bcrypt.hash(String(new_password), 10);
+  const result = await pool.query(
+    `UPDATE users SET password_hash = $1, updated_at = now()
+     WHERE uuid = $2 AND company_id = $3 AND deleted_at IS NULL AND role != 'cliente'
+     RETURNING uuid, full_name`,
+    [password_hash, uuid, req.user.company_id]
+  );
+  if (result.rows.length === 0) {
+    return res.status(404).json({ error_code: 'not_found', message: 'Usuario no encontrado' });
+  }
+  res.json({ status: 'ok', uuid: result.rows[0].uuid, full_name: result.rows[0].full_name });
+}
+
 // Informe de trabajos por trabajador y rango de fechas
 // Nota: depende de la tabla `jobs` y `job_workers` (Fase 3). Se deja lista la consulta.
 async function staffReport(req, res) {
@@ -96,4 +117,4 @@ async function staffReport(req, res) {
   });
 }
 
-module.exports = { createStaff, listStaff, deactivateStaff, staffReport };
+module.exports = { createStaff, listStaff, deactivateStaff, resetStaffPassword, staffReport };

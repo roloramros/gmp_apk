@@ -5,6 +5,8 @@ import com.gmp.offline.data.local.entities.StaffEntity
 import com.gmp.offline.data.remote.ApiService
 import com.gmp.offline.data.remote.apiCall
 import com.gmp.offline.data.remote.dto.CreateStaffRequest
+import com.gmp.offline.data.remote.dto.ResetStaffPasswordRequest
+import retrofit2.HttpException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.text.SimpleDateFormat
@@ -73,6 +75,18 @@ class StaffRepository @Inject constructor(
         apiCall { apiService.deactivateStaff(uuid) }
         val existing = staffDao.getByUuid(uuid) ?: return
         staffDao.upsertAll(listOf(existing.copy(active = false, updatedAt = isoNowUtc())))
+    }
+
+    /**
+     * Reinicio de contraseña por un admin (POST /staff/:uuid/reset-password).
+     * Llamada directa que requiere red, como createStaff. No toca Room:
+     * la contraseña no se guarda en el dispositivo.
+     */
+    suspend fun resetStaffPassword(uuid: String, newPassword: String) {
+        apiCall {
+            val response = apiService.resetStaffPassword(uuid, ResetStaffPasswordRequest(newPassword))
+            if (!response.isSuccessful) throw HttpException(response)
+        }
     }
 
     private fun isoNowUtc(): String {
